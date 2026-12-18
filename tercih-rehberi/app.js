@@ -853,6 +853,22 @@
 
   let currentFilteredEligible = [];
 
+  window.toggleMobileProfile = function () {
+    const aside = document.getElementById("profileAside");
+    const btn = document.getElementById("mobProfBtn");
+    if (!aside) return;
+    const open = aside.classList.toggle("mob-open");
+    if (btn) btn.textContent = open ? "✕ Kapat" : "✏️ Profil Düzenle";
+  };
+
+  window.toggleMobileFilters = function () {
+    const box = document.getElementById("filterBarBox");
+    const btn = document.getElementById("mobFilterBtn");
+    if (!box) return;
+    const open = box.classList.toggle("mob-open");
+    if (btn) btn.textContent = open ? "✕ Gizle" : "🌪️ Filtrele";
+  };
+
   function syncProfileControls() {
     const box = document.getElementById("selectedProgs");
     if (state.programs.length === 0) {
@@ -864,6 +880,21 @@
           <button title="Kaldır" onclick="removeProg('${pc}')">×</button>
         </span>
       `).join("");
+    }
+
+    // Update mobile compact profile summary bar
+    const mobTitle = document.getElementById("mobProfTitle");
+    const mobSub = document.getElementById("mobProfSub");
+    if (mobTitle) {
+      const pName = state.programs.length
+        ? state.programs.map(c => DB.programs[c] || c).join(" + ")
+        : "Bölüm Seçilmedi";
+      mobTitle.textContent = `🎓 ${pName}`;
+    }
+    if (mobSub) {
+      const gTxt = state.gender === "E" ? "Erkek" : (state.gender === "K" ? "Kadın" : "Tümü");
+      const lTxt = state.licenses.length ? state.licenses.join(",") + " Ehliyet" : "Ehliyetsiz";
+      mobSub.textContent = `Puan: ${state.score} · ${gTxt} · ${lTxt}`;
     }
 
     document.getElementById("inpFullName").value = state.full_name || "";
@@ -1030,20 +1061,20 @@
       const condTags = ev.badges.map(b => `<span class="tag cond">${b}</span>`).join("");
       return `
         <tr>
-          <td class="small">${i + 1}</td>
-          <td><span class="osym-code" title="Kopyalamak için tıkla" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
-          <td>
+          <td class="c-idx small">#${i + 1}</td>
+          <td class="c-code"><span class="osym-code" title="Kopyalamak için tıkla" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
+          <td class="c-title">
             <b>${pos.title}</b>
             <div class="small">${pos.inst}</div>
           </td>
-          <td><b>${pos.city}</b><div class="small">${pos.district} · ${CITY_REGION[pos.city] || ""}</div></td>
-          <td><b>${pos.quota}</b></td>
-          <td>${empTag(pos)}<div>${condTags}</div></td>
-          <td>
+          <td class="c-city"><b>${pos.city}</b> <span class="small">/ ${pos.district} (${CITY_REGION[pos.city] || ""})</span></td>
+          <td class="c-quota"><b>${pos.quota}</b></td>
+          <td class="c-status">${empTag(pos)}<div>${condTags}</div></td>
+          <td class="c-chance">
             <span class="chance c-${ev.chance.tier}">${ev.chance.label}</span>
             <div class="small">~${ev.chance.estBand}</div>
           </td>
-          <td style="white-space:nowrap">
+          <td class="c-actions" style="white-space:nowrap">
             <button class="btn ${inB ? 'danger' : 'ok'} sm" onclick="toggleBasket('${pos.id}')">${inB ? '✓ Sepette' : '+ Ekle'}</button>
             <button class="btn ${inC ? 'purp' : 'sec'} sm" title="Yan yana kıyasla" onclick="toggleCompare('${pos.id}')">⚖️</button>
             <button class="btn sec sm" onclick="openDetail('${pos.id}')">Detay</button>
@@ -1178,18 +1209,18 @@
 
       return `
         <tr draggable="true" ondragstart="onDragStartRow(event,${idx})" ondragover="onDragOverRow(event)" ondrop="onDropRow(event,${idx})" ondragend="onDragEndRow(event)">
-          <td><span class="drag-handle no-print" title="Sürükleyip sırala">☰</span><b>${idx + 1}.</b></td>
-          <td><span class="osym-code" title="Sadece kodu kopyala" onclick="copyText('${p.id}', '${idx + 1}. Tercih kodu kopyalandı: ${p.id}', this)">📋 ${p.id}</span></td>
-          <td>
+          <td class="c-idx"><span class="drag-handle no-print" title="Sürükleyip sırala">☰</span><b>${idx + 1}. Tercih</b></td>
+          <td class="c-code"><span class="osym-code" title="Sadece kodu kopyala" onclick="copyText('${p.id}', '${idx + 1}. Tercih kodu kopyalandı: ${p.id}', this)">📋 ${p.id}</span></td>
+          <td class="c-title">
             <b>${p.title}</b>
             <div class="small">${p.inst}</div>
             <span class="place-copy no-print" onclick="copySinglePlace('${p.id}')">📍 Yeri kopyala</span>
           </td>
-          <td><b>${p.city}</b><div class="small">${p.district}</div></td>
-          <td><b>${p.quota}</b></td>
-          <td>${empTag(p)}</td>
-          <td><span class="chance c-${ev.chance ? ev.chance.tier : 'orta'}">${ev.chance ? ev.chance.label : '-'}</span> <div class="small">~${ev.chance ? ev.chance.estBand : ''}</div></td>
-          <td class="no-print" style="white-space:nowrap">
+          <td class="c-city"><b>${p.city}</b> <span class="small">/ ${p.district}</span></td>
+          <td class="c-quota"><b>${p.quota}</b></td>
+          <td class="c-status">${empTag(p)}</td>
+          <td class="c-chance"><span class="chance c-${ev.chance ? ev.chance.tier : 'orta'}">${ev.chance ? ev.chance.label : '-'}</span> <div class="small">~${ev.chance ? ev.chance.estBand : ''}</div></td>
+          <td class="c-actions no-print" style="white-space:nowrap">
             <button class="btn sec sm" title="1. sıraya taşı" onclick="moveToTop(${idx})">🔝</button>
             <button class="btn sec sm" onclick="moveBasket(${idx},-1)">↑</button>
             <button class="btn sec sm" onclick="moveBasket(${idx},1)">↓</button>
@@ -1292,14 +1323,14 @@
     const tbody = document.getElementById("unlockTbody");
     tbody.innerHTML = unlockable.slice(0, 150).map(({ pos, eval: ev }, i) => `
       <tr>
-        <td class="small">${i + 1}</td>
-        <td><span class="osym-code" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
-        <td><b>${pos.title}</b><div class="small">${pos.inst}</div></td>
-        <td>${pos.city} / ${pos.district}</td>
-        <td><b>${pos.quota}</b></td>
-        <td>${ev.missingDocs.map(d => `<span class="tag miss">${d.label}</span>`).join("")}</td>
-        <td><span class="chance c-${ev.chance.tier}">${ev.chance.label}</span> <span class="small">~${ev.chance.estBand}</span></td>
-        <td><button class="btn sec sm" onclick="openDetail('${pos.id}')">Detay</button></td>
+        <td class="c-idx small">#${i + 1}</td>
+        <td class="c-code"><span class="osym-code" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
+        <td class="c-title"><b>${pos.title}</b><div class="small">${pos.inst}</div></td>
+        <td class="c-city"><b>${pos.city}</b> <span class="small">/ ${pos.district}</span></td>
+        <td class="c-quota"><b>${pos.quota}</b></td>
+        <td class="c-status">${ev.missingDocs.map(d => `<span class="tag miss">${d.label}</span>`).join("")}</td>
+        <td class="c-chance"><span class="chance c-${ev.chance.tier}">${ev.chance.label}</span> <span class="small">~${ev.chance.estBand}</span></td>
+        <td class="c-actions"><button class="btn sec sm" onclick="openDetail('${pos.id}')">Detay</button></td>
       </tr>
     `).join("");
   }
@@ -1404,13 +1435,13 @@
     document.getElementById("expCount").textContent = `${list.length} kadro / ${list.reduce((s,p)=>s+p.quota,0)} toplam kontenjan`;
     document.getElementById("expTbody").innerHTML = list.slice(0, 150).map(pos => `
       <tr>
-        <td><span class="osym-code" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
-        <td><b>${pos.title}</b><div class="small">${pos.inst}</div></td>
-        <td>${pos.city} / ${pos.district}</td>
-        <td><b>${pos.quota}</b></td>
-        <td>${empTag(pos)}</td>
-        <td class="small">${pos.nits.join(", ")}</td>
-        <td style="white-space:nowrap">
+        <td class="c-code"><span class="osym-code" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
+        <td class="c-title"><b>${pos.title}</b><div class="small">${pos.inst}</div></td>
+        <td class="c-city"><b>${pos.city}</b> <span class="small">/ ${pos.district}</span></td>
+        <td class="c-quota"><b>${pos.quota}</b></td>
+        <td class="c-status">${empTag(pos)}</td>
+        <td class="c-chance small">Kodlar: ${pos.nits.join(", ")}</td>
+        <td class="c-actions" style="white-space:nowrap">
           <button class="btn sec sm" onclick="toggleCompare('${pos.id}')">⚖️</button>
           <button class="btn sec sm" onclick="openDetail('${pos.id}')">İncele</button>
         </td>
@@ -1689,8 +1720,22 @@
     });
 
     ["fltQuery","fltRegion","fltCity","fltType","fltScope","fltSort"].forEach(id => {
-      document.getElementById(id).addEventListener(id === "fltQuery" ? "input" : "change", () => renderAll());
+      document.getElementById(id).addEventListener(id === "fltQuery" ? "input" : "change", e => {
+        if (id === "fltQuery") {
+          const mobQ = document.getElementById("fltQueryMob");
+          if (mobQ && mobQ.value !== e.target.value) mobQ.value = e.target.value;
+        }
+        renderAll();
+      });
     });
+
+    const mobQEl = document.getElementById("fltQueryMob");
+    if (mobQEl) {
+      mobQEl.addEventListener("input", e => {
+        document.getElementById("fltQuery").value = e.target.value;
+        renderAll();
+      });
+    }
 
     document.getElementById("modalBackdrop").addEventListener("click", e => {
       if (e.target.id === "modalBackdrop") closeModal();
