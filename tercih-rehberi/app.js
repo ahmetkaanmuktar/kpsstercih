@@ -1,6 +1,7 @@
 (function () {
-  const DB = window.KPSS_DB;
-  if (!DB) {
+  const DB_ONLISANS = window.KPSS_DB;
+  const DB_ORTA = window.KPSS_DB_ORTA;
+  if (!DB_ONLISANS) {
     alert("Veritabanı (data.js) yüklenemedi!");
     return;
   }
@@ -68,37 +69,135 @@
   const BROAD_EDU = new Set(["3163","3173","3179","3003","3005","3017","3047","3175","3181","3185","3389"]);
   const HIGH_VOL_EDU = new Set(["3318","3319"]);
 
-  const progNorm = {};
-  const progToEdu = {};
-  Object.keys(DB.programs).forEach(pc => {
-    progNorm[pc] = normTr(pc + " " + DB.programs[pc]);
-    progToEdu[pc] = new Set(["3001"]);
-  });
-  Object.values(DB.edu_quals).forEach(eq => {
-    eq.programs.forEach(pc => {
-      if (!progToEdu[pc]) progToEdu[pc] = new Set(["3001"]);
-      progToEdu[pc].add(eq.code);
-    });
-  });
+  const PRESETS_BY_LEVEL = {
+    onlisans: [
+      ["1121", "Bilgisayar Prog."],
+      ["8567", "Tapu Kadastro"],
+      ["1188", "Harita Kadastro"],
+      ["1249", "Muhasebe"],
+      ["1130", "Büro Yönetimi"],
+      ["1102", "Adalet"],
+      ["9082", "Paramedik"],
+      ["1152", "Elektrik"],
+      ["1232", "Makine"]
+    ],
+    orta: [
+      ["9008-0", "Anadolu/Düz/Açık Lise (2001)"],
+      ["6006-2", "Bilişim Tek."],
+      ["6013-3", "Elektrik-Elektronik"],
+      ["6033-1", "Makine Tek."],
+      ["6052-1", "Tesisat / İklimlendirme"],
+      ["6045-1", "Raylı Sistemler"],
+      ["6023-2", "Hasta ve Yaşlı Hiz."],
+      ["6046-1", "Hemşirelik"],
+      ["6058-1", "Yiyecek İçecek"],
+      ["6026-0", "İmam Hatip (2049)"]
+    ]
+  };
 
-  const eduQuotaTotals = {};
-  const posById = {};
-  DB.positions.forEach(p => {
-    posById[p.id] = p;
-    p.edu.forEach(e => {
-      eduQuotaTotals[e] = (eduQuotaTotals[e] || 0) + p.quota;
+  function buildEngineIndex(rawDb, levelKey) {
+    if (!rawDb) return null;
+    const anyEdu = (rawDb.meta && rawDb.meta.any_edu) || (levelKey === "orta" ? "2001" : "3001");
+    const scoreType = (rawDb.meta && rawDb.meta.score_type) || (levelKey === "orta" ? "KPSSP94" : "KPSSP93");
+    const pNorm = {};
+    const pToEdu = {};
+    Object.keys(rawDb.programs).forEach(pc => {
+      pNorm[pc] = normTr(pc + " " + rawDb.programs[pc]);
+      pToEdu[pc] = new Set([anyEdu]);
     });
-  });
+    Object.values(rawDb.edu_quals).forEach(eq => {
+      eq.programs.forEach(pc => {
+        if (!pToEdu[pc]) pToEdu[pc] = new Set([anyEdu]);
+        pToEdu[pc].add(eq.code);
+      });
+    });
+    const eqTotals = {};
+    const pById = {};
+    rawDb.positions.forEach(p => {
+      pById[p.id] = p;
+      p.edu.forEach(e => {
+        eqTotals[e] = (eqTotals[e] || 0) + p.quota;
+      });
+    });
 
-  // Persistent State
+    // Build Alan -> Dal tree for Ortaöğretim 2-step selector
+    let alanList = [];
+    let alanMap = {};
+    if (levelKey === "orta") {
+      Object.entries(rawDb.programs).forEach(([fullCode, fullName]) => {
+        const dash = fullCode.indexOf("-");
+        const alanCode = dash > 0 ? fullCode.slice(0, dash) : fullCode;
+        const dalCode = dash > 0 ? fullCode.slice(dash + 1) : "0";
+        const parts = fullName.split(" › ");
+        const alanName = parts[0].trim();
+        const dalName = parts.length > 1 ? parts.slice(1).join(" › ").trim() : "Dalı Yok / Genel Alan Mezuniyeti";
+        if (!alanMap[alanCode]) {
+          alanMap[alanCode] = { code: alanCode, name: alanName, dals: [], eduSet: new Set() };
+        }
+        alanMap[alanCode].dals.push({ fullCode, dalCode, dalName, fullName });
+        if (pToEdu[fullCode]) {
+          pToEdu[fullCode].forEach(ec => {
+            if (ec !== anyEdu) alanMap[alanCode].eduSet.add(ec);
+          });
+        }
+      });
+      Object.values(alanMap).forEach(al => {
+        let qSum = 0;
+        al.eduSet.forEach(ec => { qSum += (eqTotals[ec] || 0); });
+        al.activeQuota = qSum;
+        al.dals.sort((a, b) => {
+          const na = parseInt(a.dalCode, 10);
+          const nb = parseInt(b.dalCode, 10);
+          if (!isNaN(na) && !isNaN(nb)) return na - nb;
+          return a.dalName.localeCompare(b.dalName, "tr");
+        });
+      });
+      alanList = Object.values(alanMap).sort((a, b) => {
+        if (a.code === "9008") return -1;
+        if (b.code === "9008") return 1;
+        return a.name.localeCompare(b.name, "tr");
+      });
+    }
+
+    return {
+      levelKey,
+      db: rawDb,
+      anyEdu,
+      scoreType,
+      progNorm: pNorm,
+      progToEdu: pToEdu,
+      eduQuotaTotals: eqTotals,
+      posById: pById,
+      alanList,
+      alanMap
+    };
+  }
+
+  const ENGINES = {
+    onlisans: buildEngineIndex(DB_ONLISANS, "onlisans"),
+    orta: buildEngineIndex(DB_ORTA, "orta")
+  };
+
+  // Persistent State (Preserves v3 Ön Lisans fields + adds isolated Ortaöğretim profile & basket)
   const STORAGE_KEY = "kpss_2026_2_universal_v3";
   let state = {
+    active_level: "onlisans",
     full_name: "",
     wp_phone: "",
+    // Ön Lisans (Tablo-2)
     programs: ["1121"],
+    score: 76.98,
+    basket: [],
+    compare: [],
+    // Ortaöğretim (Tablo-1)
+    orta_programs: ["9008-0"],
+    orta_imam_hatip: false,
+    orta_score: 77.0,
+    orta_basket: [],
+    orta_compare: [],
+    // Shared candidate attributes
     gender: "E",
     birth_year: 2004,
-    score: 76.98,
     licenses: ["B"],
     license_5yr: false,
     ogg: "none",
@@ -109,10 +208,47 @@
     yds_en: "none",
     is_4b: false,
     is_kit_recent: false,
-    basket: [],
-    compare: [],
     theme: "dark"
   };
+
+  function isOrta() {
+    return state.active_level === "orta" && !!ENGINES.orta;
+  }
+  function curEng() {
+    return isOrta() ? ENGINES.orta : ENGINES.onlisans;
+  }
+  function curProgs() {
+    return isOrta() ? state.orta_programs : state.programs;
+  }
+  function setCurProgs(arr) {
+    if (isOrta()) state.orta_programs = arr;
+    else state.programs = arr;
+  }
+  function curScore() {
+    return isOrta() ? state.orta_score : state.score;
+  }
+  function setCurScore(val) {
+    if (isOrta()) state.orta_score = val;
+    else state.score = val;
+  }
+  function curBasket() {
+    return isOrta() ? state.orta_basket : state.basket;
+  }
+  function setCurBasket(arr) {
+    if (isOrta()) state.orta_basket = arr;
+    else state.basket = arr;
+  }
+  function curCompare() {
+    return isOrta() ? state.orta_compare : state.compare;
+  }
+  function setCurCompare(arr) {
+    if (isOrta()) state.orta_compare = arr;
+    else state.compare = arr;
+  }
+
+  function isComputerProg(code) {
+    return COMPUTER_PROGS.has(code) || code.startsWith("6006-") || code.startsWith("6102-");
+  }
 
   function loadState() {
     try {
@@ -121,20 +257,30 @@
         const parsed = JSON.parse(saved);
         state = Object.assign({}, state, parsed);
         if (!Array.isArray(state.compare)) state.compare = [];
+        if (!Array.isArray(state.orta_programs) || state.orta_programs.length === 0) state.orta_programs = ["9008-0"];
+        if (!Array.isArray(state.orta_basket)) state.orta_basket = [];
+        if (!Array.isArray(state.orta_compare)) state.orta_compare = [];
+        if (state.active_level !== "orta") state.active_level = "onlisans";
       }
     } catch (e) {}
+
     const sp = new URLSearchParams(window.location.search);
+    if (sp.get("lvl") === "orta" && ENGINES.orta) state.active_level = "orta";
+    else if (sp.get("lvl") === "onlisans") state.active_level = "onlisans";
+
+    const eng = curEng();
     if (sp.has("n")) state.full_name = sp.get("n");
     if (sp.has("p")) {
-      const ps = sp.get("p").split(",").filter(x => DB.programs[x]);
-      if (ps.length) state.programs = ps.slice(0, 3);
+      const ps = sp.get("p").split(",").filter(x => eng.db.programs[x]);
+      if (ps.length) setCurProgs(ps.slice(0, 3));
     }
+    if (sp.has("ih")) state.orta_imam_hatip = sp.get("ih") === "1";
     if (sp.has("g")) state.gender = sp.get("g");
     if (sp.has("y")) state.birth_year = parseInt(sp.get("y"), 10) || 2002;
-    if (sp.has("s")) state.score = parseFloat(sp.get("s")) || 77.0;
+    if (sp.has("s")) setCurScore(parseFloat(sp.get("s")) || 77.0);
     if (sp.has("b")) {
-      const bs = sp.get("b").split(",").filter(x => posById[x]);
-      if (bs.length) state.basket = bs.slice(0, 30);
+      const bs = sp.get("b").split(",").filter(x => eng.posById[x]);
+      if (bs.length) setCurBasket(bs.slice(0, 30));
     }
   }
 
@@ -147,30 +293,40 @@
   }
 
   function searchPrograms(query, limit = 18) {
+    const eng = curEng();
+    const DB = eng.db;
     const q = normTr(query);
     const entries = Object.entries(DB.programs);
     if (!q) {
+      if (isOrta() && DB.programs["9008-0"]) {
+        const rest = entries.filter(x => x[0] !== "9008-0").sort((a, b) => a[1].localeCompare(b[1], "tr")).slice(0, limit - 1);
+        return [["9008-0", DB.programs["9008-0"] + " (Anadolu / Fen / Düz / Açık Lise)"], ...rest];
+      }
       return entries.sort((a, b) => a[1].localeCompare(b[1], "tr")).slice(0, limit);
     }
-    if (DB.programs[query.trim()]) {
-      const c = query.trim();
-      return [[c, DB.programs[c]]];
+    const rawTrim = query.trim();
+    if (DB.programs[rawTrim]) {
+      return [[rawTrim, DB.programs[rawTrim]]];
+    }
+    if (isOrta() && DB.programs[rawTrim + "-0"]) {
+      return entries.filter(([c]) => c.startsWith(rawTrim + "-")).slice(0, limit);
     }
     const tokens = q.split(" ");
     const scored = [];
     for (const [code, name] of entries) {
-      const nt = progNorm[code];
+      const nt = eng.progNorm[code];
       let activeQ = 0;
-      if (progToEdu[code]) {
-        progToEdu[code].forEach(ec => { if (ec !== "3001") activeQ += (eduQuotaTotals[ec] || 0); });
+      if (eng.progToEdu[code]) {
+        eng.progToEdu[code].forEach(ec => { if (ec !== eng.anyEdu) activeQ += (eng.eduQuotaTotals[ec] || 0); });
       }
       const popBoost = Math.min(8, activeQ * 0.4);
       if (nt === q || code === q) {
         scored.push([100 + popBoost, code, name]);
       } else if (tokens.every(t => nt.includes(t))) {
-        const afterCode = nt.slice(code.length + 1);
+        const firstSpace = nt.indexOf(" ");
+        const afterCode = firstSpace > 0 ? nt.slice(firstSpace + 1) : nt;
         const bonus = afterCode.startsWith(tokens[0]) ? 20 : 0;
-        scored.push([80 + bonus + popBoost - name.length * 0.25, code, name]);
+        scored.push([80 + bonus + popBoost - name.length * 0.18, code, name]);
       } else {
         const words = nt.split(" ");
         let sum = 0;
@@ -183,7 +339,7 @@
           sum += best;
         }
         const avg = sum / tokens.length;
-        if (avg >= 0.62) scored.push([avg * 60 + popBoost - name.length * 0.15, code, name]);
+        if (avg >= 0.62) scored.push([avg * 60 + popBoost - name.length * 0.12, code, name]);
       }
     }
     scored.sort((a, b) => b[0] - a[0] || a[2].localeCompare(b[2], "tr"));
@@ -191,27 +347,89 @@
   }
 
   function allowedEduCodes(progs) {
+    const eng = curEng();
     const s = new Set();
     for (const pc of progs) {
-      if (pc === "9006") s.add("3001");
-      else if (progToEdu[pc]) progToEdu[pc].forEach(c => s.add(c));
+      if (pc === "9006") {
+        s.add(eng.anyEdu);
+      } else if (eng.progToEdu[pc]) {
+        eng.progToEdu[pc].forEach(c => s.add(c));
+      }
+      if (isOrta() && (pc.startsWith("6026-") || pc.startsWith("6326-") || pc.startsWith("6327-") || pc.startsWith("6328-"))) {
+        s.add("2049");
+      }
+    }
+    if (isOrta() && state.orta_imam_hatip) {
+      s.add(eng.anyEdu);
+      s.add("2049");
     }
     return s;
   }
 
   function hasLicenseFor(reqCode, userLicenses) {
-    const sq = DB.special_quals[reqCode];
+    const sq = curEng().db.special_quals[reqCode];
     const acc = (sq && sq.meta && sq.meta.accepted) || [];
     const ul = new Set(userLicenses);
     if (acc.includes("CE+D") && ul.has("CE") && ul.has("D")) return true;
     return acc.some(a => ul.has(a));
   }
 
+  function detectDestekDuties(pos) {
+    const edu = new Set(pos.edu || []);
+    const spec = new Set(pos.spec || []);
+    const dutyBadges = [];
+    const dutyWarns = [];
+    const isDestek = spec.has("7348") || pos.title === "DESTEK PERSONELİ";
+
+    if (spec.has("6262")) {
+      dutyBadges.push("🧹 Temizlik Görevi");
+      dutyWarns.push("6262 (Temizlik Hizmetleri): Ek bir sertifika istenmez; kurumda temizlik görevlisi olarak çalıştırılır.");
+    }
+    if (isDestek) {
+      if (["6506", "6510", "6514", "6516", "6517"].some(c => spec.has(c))) {
+        dutyBadges.push("🚗 Şoförlük");
+      }
+      if (edu.has("2055") && edu.has("2117")) {
+        dutyBadges.push("🍽️ Garsonluk");
+      } else if (edu.has("2117") || edu.has("3222") || spec.has("6205")) {
+        dutyBadges.push("🍳 Aşçılık");
+      }
+      if (edu.has("2009")) {
+        dutyBadges.push("🌿 Bahçıvanlık");
+      }
+      if (edu.has("2043")) {
+        dutyBadges.push("🏥 Hastabakıcılık");
+        dutyWarns.push("7348 + 2043: Üniversite hastanesinde hastabakıcılık (hasta taşıma ve öz bakım destek) görevi yürütülür.");
+      }
+      if (edu.has("2049")) {
+        dutyBadges.push("⚰️ Gassallık");
+        dutyWarns.push("7348 + 2049: Hastanede cenaze yıkama ve kefenleme (gassallık) görevi yürütülür.");
+      }
+      if (edu.has("2111") || edu.has("3233") || spec.has("6251") || spec.has("6297")) {
+        dutyBadges.push("🔥 Kalorifercilik");
+      }
+    }
+    return { dutyBadges, dutyWarns };
+  }
+
   function estimateChance(pos, score) {
+    const eng = curEng();
+    const anyEdu = eng.anyEdu;
     const edu = pos.edu;
     const spec = new Set(pos.spec);
     let base;
-    if (edu.includes("3001")) {
+
+    if (eng.levelKey === "orta") {
+      if (edu.includes(anyEdu)) {
+        if (pos.title === "DESTEK PERSONELİ" || pos.title === "HİZMETLİ" || pos.title === "GARSON") base = 79.0;
+        else if (pos.title === "ŞOFÖR") base = 76.5;
+        else base = 81.0;
+      } else {
+        let totQ = 0;
+        edu.forEach(e => { totQ += (eng.eduQuotaTotals[e] || 1); });
+        base = totQ >= 30 ? 77.5 : (totQ >= 10 ? 79.0 : 80.5);
+      }
+    } else if (edu.includes(anyEdu)) {
       if (spec.has("6551")) base = 73.8;
       else if (["6510","6514","6516","6517"].some(c => spec.has(c))) base = 72.8;
       else if (pos.title === "HİZMETLİ" || pos.title === "DESTEK PERSONELİ") base = 78.2;
@@ -222,7 +440,7 @@
       base = 82.0;
     } else {
       let totQ = 0;
-      edu.forEach(e => { totQ += (eduQuotaTotals[e] || 1); });
+      edu.forEach(e => { totQ += (eng.eduQuotaTotals[e] || 1); });
       base = totQ >= 30 ? 78.0 : (totQ >= 10 ? 80.2 : 82.0);
     }
 
@@ -235,6 +453,7 @@
     if (pos.quota >= 10) base -= 2.2;
     else if (pos.quota >= 5) base -= 1.4;
     else if (pos.quota >= 2) base -= 0.6;
+    if (eng.levelKey === "orta" && pos.quota >= 20) base -= 1.5;
 
     if (spec.has("7376")) base -= 3.0;
     if (spec.has("6516") && spec.has("6510")) base -= 3.5;
@@ -255,7 +474,7 @@
     if (pos.type === "MEMUR") des += (pos.sclass !== "YH" ? 30 : 14);
     else if (pos.type === "KİT SÖZLEŞMELİ PERSONEL") des += 22;
     else des += 15;
-    if (!edu.includes("3001")) des += 18;
+    if (!edu.includes(anyEdu)) des += 18;
     if (pos.title === "DESTEK PERSONELİ" || pos.title === "HİZMETLİ") des -= 12;
     if (BIG_CITIES.has(pos.city)) des += 5;
     else if (REMOTE_CITIES.has(pos.city)) des -= 3;
@@ -265,9 +484,13 @@
   }
 
   function evaluatePosition(pos) {
-    const progs = state.programs;
+    const eng = curEng();
+    const DB = eng.db;
+    const progs = curProgs();
     const allowedEdu = allowedEduCodes(progs);
-    if (pos.edu.length > 0 && progs.length > 0) {
+    const hasAnySelection = progs.length > 0 || (isOrta() && state.orta_imam_hatip);
+
+    if (pos.edu.length > 0 && hasAnySelection) {
       if (!pos.edu.some(e => allowedEdu.has(e))) {
         return { status: "ineligible", reason: "diploma" };
       }
@@ -275,9 +498,9 @@
     const by = parseInt(state.birth_year, 10) || 2002;
     if (by <= 1961) return { status: "ineligible", reason: "age_65" };
 
-    const has6225 = state.cert_6225 || progs.some(p => COMPUTER_PROGS.has(p));
-    const has6205 = state.cert_6205 || allowedEdu.has("3222");
-    const hasKal = state.cert_kalorifer || allowedEdu.has("3233");
+    const has6225 = state.cert_6225 || progs.some(p => isComputerProg(p));
+    const has6205 = state.cert_6205 || allowedEdu.has("3222") || allowedEdu.has("2117");
+    const hasKal = state.cert_kalorifer || allowedEdu.has("3233") || allowedEdu.has("2111");
 
     const missingDocs = [];
     const warnings = [];
@@ -365,9 +588,12 @@
         warnings.push(`${sc}: En az 1,70 m boy ve Sağlık Kurulu Raporu zorunludur.`);
       }
       if (sc === "7348") {
-        warnings.push("7348 (Destek Personeli): Dağıtım, taşıma, karşılama, temizlik ve basit bakım görevleri yürütülür.");
+        warnings.push("7348 (Destek Personeli): Kurumun Başvurma Özel Şartları bölümündeki görev tanımına (temizlik, şoförlük, garsonluk, aşçılık, bahçıvanlık, gassallık, hastabakıcılık, kalorifer) dikkat edin.");
       }
     }
+
+    const { dutyBadges, dutyWarns } = detectDestekDuties(pos);
+    warnings.push(...dutyWarns);
 
     if (pos.type === "KİT SÖZLEŞMELİ PERSONEL") {
       badges.push("KİT");
@@ -378,7 +604,7 @@
       warnings.push("4/B ENGELİ: Halen 4/B sözleşmeliysen aynı ünvanlı sözleşmeli pozisyona ataman yapılmaz!");
     }
 
-    const chance = estimateChance(pos, parseFloat(state.score) || 77.0);
+    const chance = estimateChance(pos, parseFloat(curScore()) || 77.0);
     if (missingDocs.length > 0) {
       const seen = new Set();
       const uniq = missingDocs.filter(d => {
@@ -386,9 +612,154 @@
         seen.add(d.code);
         return true;
       });
-      return { status: "unlockable", missingDocs: uniq, warnings, badges, chance, stayYears };
+      return { status: "unlockable", missingDocs: uniq, warnings, badges, dutyBadges, chance, stayYears };
     }
-    return { status: "eligible", missingDocs: [], warnings, badges, chance, stayYears };
+    return { status: "eligible", missingDocs: [], warnings, badges, dutyBadges, chance, stayYears };
+  }
+
+  // Level Switcher (Ön Lisans <-> Ortaöğretim)
+  window.switchLevel = function (lvl) {
+    if (lvl === "orta" && !ENGINES.orta) {
+      showToast("Ortaöğretim veritabanı (data_orta.js) yüklenemedi!");
+      return;
+    }
+    state.active_level = lvl === "orta" ? "orta" : "onlisans";
+    copiedSteps.clear();
+    nextStepIdx = 0;
+    document.getElementById("fltQuery").value = "";
+    const mobQ = document.getElementById("fltQueryMob");
+    if (mobQ) mobQ.value = "";
+    document.getElementById("fltCity").value = "";
+    document.getElementById("expQuery").value = "";
+    saveState();
+    syncLevelUI();
+    initExploreTab();
+    syncProfileControls();
+    renderAll();
+    showToast(isOrta() ? "🏫 Ortaöğretim / Lise (KPSSP94 · Tablo-1) moduna geçildi" : "🎓 Ön Lisans (KPSSP93 · Tablo-2) moduna geçildi");
+  };
+
+  function initOrtaAlanDalDropdowns() {
+    if (!ENGINES.orta) return;
+    const selAlan = document.getElementById("selOrtaAlan");
+    if (!selAlan) return;
+    selAlan.innerHTML = ENGINES.orta.alanList.map(al => {
+      if (al.code === "9008") {
+        return `<option value="9008">9008 — ALANI YOK (Anadolu / Fen / Düz / Açık Lise)</option>`;
+      }
+      const qBadge = al.activeQuota > 0 ? ` (${al.activeQuota} alan kont.)` : "";
+      return `<option value="${al.code}">${al.code} — ${al.name}${qBadge}</option>`;
+    }).join("");
+    populateOrtaDalSelect(selAlan.value);
+  }
+
+  function populateOrtaDalSelect(alanCode, selectedFullCode) {
+    if (!ENGINES.orta) return;
+    const selDal = document.getElementById("selOrtaDal");
+    if (!selDal) return;
+    const al = ENGINES.orta.alanMap[alanCode];
+    if (!al) {
+      selDal.innerHTML = "";
+      return;
+    }
+    selDal.innerHTML = al.dals.map(d => {
+      const lbl = d.dalCode === "0" ? `Dalı Yok / Genel (${al.name})` : `Dal ${d.dalCode} — ${d.dalName}`;
+      return `<option value="${d.fullCode}">${lbl}</option>`;
+    }).join("");
+    if (selectedFullCode && al.dals.some(d => d.fullCode === selectedFullCode)) {
+      selDal.value = selectedFullCode;
+    }
+  }
+
+  window.applyOrtaAlanDalSelect = function () {
+    if (!isOrta()) return;
+    const selDal = document.getElementById("selOrtaDal");
+    if (!selDal || !selDal.value) return;
+    const code = selDal.value;
+    state.orta_programs = [code];
+    if (isComputerProg(code)) state.cert_6225 = true;
+    saveState();
+    syncProfileControls();
+    renderAll();
+    showToast(`${curEng().db.programs[code] || code} seçildi`);
+  };
+
+  function syncLevelUI() {
+    const orta = isOrta();
+    const eng = curEng();
+
+    document.getElementById("lvlBtnOnlisans")?.classList.toggle("active", !orta);
+    document.getElementById("lvlBtnOrta")?.classList.toggle("active", orta);
+
+    const badge = document.getElementById("brandLevelBadge");
+    if (badge) badge.textContent = orta ? "Ortaöğretim · Tablo-1" : "Ön Lisans · Tablo-2";
+
+    const sub = document.getElementById("brandSubText");
+    if (sub) {
+      sub.textContent = orta
+        ? "126 Alan / 671 Dal · 184 Kadro · 568 Kontenjan · Resmi Tablo-1 Doğrulamalı"
+        : "873 Bölüm · 656 Kadro · 1.030 Kontenjan · Resmi Tablo-2 Doğrulamalı";
+    }
+
+    const heroT = document.getElementById("heroTitle");
+    if (heroT) {
+      heroT.textContent = orta
+        ? "🏫 Lise Alan ve Dalını Seç, Sıfır Riskle Ortaöğretim Tercihini Oluştur"
+        : "🎓 Bölümünü Seç, Sıfır Riskle Ön Lisans Tercih Listeni Oluştur";
+    }
+    const heroD = document.getElementById("heroDesc");
+    if (heroD) {
+      heroD.textContent = orta
+        ? "e-Okul Alan + Dal kodları, İmam Hatip (2049), Destek Personeli görev tanımları (temizlik, şoförlük, gassallık, hastabakıcılık) ve KPSSP94 kuralları otomatik denetlenir."
+        : "Ehliyet eşdeğerlikleri, 6225 ders muafiyeti, yaş/cinsiyet sınırları ve KPSSP93 B grubu puan yanma kuralları otomatik denetlenir.";
+    }
+
+    const alertOrta = document.getElementById("ortaDegreeAlert");
+    if (alertOrta) alertOrta.style.display = orta ? "block" : "none";
+
+    const alanBox = document.getElementById("ortaAlanDalBox");
+    if (alanBox) alanBox.style.display = orta ? "block" : "none";
+
+    const lblProg = document.getElementById("lblProgField");
+    if (lblProg) {
+      lblProg.textContent = orta
+        ? "Mezun Olduğun Lise Alanı & Dalı (126 Alan · 671 Dal)"
+        : "Mezun Olduğun Ön Lisans Bölümü (873 Bölüm)";
+    }
+
+    const pSearch = document.getElementById("progSearch");
+    if (pSearch) {
+      pSearch.placeholder = orta
+        ? "Alan veya dal ara (ör: Alansız, Bilişim, Hemşirelik, 6006, 9008)..."
+        : "Bölüm adı veya kodu yaz (ör: Bilgisayar, Tapu, 1121)...";
+    }
+
+    const lblScore = document.getElementById("lblScoreField");
+    if (lblScore) lblScore.textContent = `${eng.scoreType} Puanı`;
+    const lblWpScore = document.getElementById("lblWpScore");
+    if (lblWpScore) lblWpScore.textContent = `📊 ${eng.scoreType} Puanın`;
+
+    const optAll = document.getElementById("optScopeAll");
+    if (optAll) optAll.textContent = `Alan + ${eng.anyEdu} Tümü`;
+    const optOwn = document.getElementById("optScopeOwn");
+    if (optOwn) optOwn.textContent = orta ? "Sadece Kendi Alan/Dalım" : "Sadece Kendi Bölümüm";
+    const optAny = document.getElementById("optScopeAny");
+    if (optAny) optAny.textContent = `Sadece ${eng.anyEdu} (Genel)`;
+
+    const hdrCities = document.getElementById("hdrTopCities");
+    if (hdrCities) hdrCities.textContent = `📍 En Çok ${orta ? "Ortaöğretim" : "Ön Lisans"} Alımı Yapan 12 İl`;
+    const hdrInsts = document.getElementById("hdrTopInsts");
+    if (hdrInsts) hdrInsts.textContent = `🏛️ En Çok ${orta ? "Ortaöğretim" : "Ön Lisans"} Alımı Yapan 12 Kurum`;
+    const hdrLb = document.getElementById("hdrLeaderboard");
+    if (hdrLb) hdrLb.textContent = `🏆 KPSS-2026/2 En Çok Kontenjan Ayrılan ${orta ? "Ortaöğretim Alan/Nitelikleri" : "Ön Lisans Bölümleri"}`;
+
+    const presetsBox = document.getElementById("quickPresetsBox");
+    if (presetsBox) {
+      const list = PRESETS_BY_LEVEL[orta ? "orta" : "onlisans"];
+      presetsBox.innerHTML = list.map(([code, label]) =>
+        `<button type="button" class="preset-btn" onclick="setPresetProg('${code}')">${label}</button>`
+      ).join("");
+    }
   }
 
   // Toast & Clipboard
@@ -448,16 +819,18 @@
   function renderFloatingBar() {
     const bar = document.getElementById("floatingBar");
     if (!bar) return;
-    if (state.basket.length === 0 && state.compare.length === 0) {
+    const bsk = curBasket();
+    const cmp = curCompare();
+    if (bsk.length === 0 && cmp.length === 0) {
       bar.classList.remove("show");
       return;
     }
     bar.classList.add("show");
-    document.getElementById("fbBasketCount").textContent = `${state.basket.length}/30`;
+    document.getElementById("fbBasketCount").textContent = `${bsk.length}/30`;
     const cmpBtn = document.getElementById("fbCompareBtn");
-    if (state.compare.length > 0) {
+    if (cmp.length > 0) {
       cmpBtn.style.display = "inline-flex";
-      cmpBtn.textContent = `⚖️ Kıyasla (${state.compare.length})`;
+      cmpBtn.textContent = `⚖️ Kıyasla (${cmp.length})`;
     } else {
       cmpBtn.style.display = "none";
     }
@@ -465,28 +838,32 @@
 
   // Compare Positions Modal
   window.toggleCompare = function (id) {
-    const idx = state.compare.indexOf(id);
+    const cmp = curCompare();
+    const idx = cmp.indexOf(id);
     if (idx >= 0) {
-      state.compare.splice(idx, 1);
+      cmp.splice(idx, 1);
       showToast("Karşılaştırmadan çıkarıldı");
     } else {
-      if (state.compare.length >= 4) {
+      if (cmp.length >= 4) {
         showToast("En fazla 4 kadroyu yan yana kıyaslayabilirsin!");
         return;
       }
-      state.compare.push(id);
-      showToast(`Karşılaştırmaya eklendi (${state.compare.length}/4)`);
+      cmp.push(id);
+      showToast(`Karşılaştırmaya eklendi (${cmp.length}/4)`);
     }
     saveState();
     renderAll();
   };
 
   window.openCompareModal = function () {
-    if (state.compare.length === 0) {
+    const eng = curEng();
+    const cmp = curCompare();
+    const bsk = curBasket();
+    if (cmp.length === 0) {
       showToast("Karşılaştırmak için tablodaki ⚖️ butonuna tıkla");
       return;
     }
-    const cols = state.compare.map(id => posById[id]).filter(Boolean);
+    const cols = cmp.map(id => eng.posById[id]).filter(Boolean);
     const evals = cols.map(p => evaluatePosition(p));
 
     const row = (label, fn) => `<tr><th>${label}</th>${cols.map((p, i) => `<td>${fn(p, evals[i])}</td>`).join("")}</tr>`;
@@ -502,10 +879,10 @@
             ${row("Kontenjan", p => `<b>${p.quota} Kişi</b>`)}
             ${row("Tahmini Taban & İhtimal", (p, ev) => `<span class="chance c-${ev.chance.tier}">${ev.chance.label}</span> <div class="small">~${ev.chance.estBand}</div>`)}
             ${row("Tayin / Zorunlu Süre", (p, ev) => ev.stayYears ? `<b style="color:var(--mid)">${ev.stayYears} Yıl Tayin Yok</b>` : `<span style="color:var(--ok)">Özel kısıt yok</span>`)}
-            ${row("Çalışma Şartları", (p, ev) => ev.badges.map(b => `<span class="tag cond">${b}</span>`).join(" ") || "Standart mesai")}
+            ${row("Görev & Şartlar", (p, ev) => [...(ev.dutyBadges || []).map(b => `<span class="tag duty">${b}</span>`), ...ev.badges.map(b => `<span class="tag cond">${b}</span>`)].join(" ") || "Standart mesai")}
             ${row("Aranan Kodlar", p => `<span class="small">${p.nits.join(", ")}</span>`)}
             ${row("İşlem", p => {
-              const inB = state.basket.includes(p.id);
+              const inB = bsk.includes(p.id);
               return `<button class="btn ${inB ? 'danger' : 'ok'} sm" onclick="toggleBasket('${p.id}');openCompareModal()">${inB ? 'Sepetten Çıkar' : '+ Sepete Ekle'}</button>
                       <button class="btn sec sm" onclick="toggleCompare('${p.id}');openCompareModal()">Kaldır</button>`;
             })}
@@ -528,13 +905,13 @@
   };
 
   window.clearCompare = function () {
-    state.compare = [];
+    setCurCompare([]);
     saveState();
     closeModal();
     renderAll();
   };
 
-  // ÖSYM AİS Paste Auto-Parser Modal
+  // ÖSYM AİS Paste Auto-Parser Modal (Supports BOTH Ön Lisans YÖKSİS & Ortaöğretim e-Okul)
   window.openAisModal = function () {
     document.getElementById("modalBody").innerHTML = `
       <div class="toolbar">
@@ -542,7 +919,7 @@
         <button class="btn sec sm" onclick="closeModal()">✕ Kapat</button>
       </div>
       <div class="alert info">
-        <b>🔒 %100 Tarayıcı İçi Gizlilik:</b> Yapıştırdığın metin hiçbir sunucuya gönderilmez; tamamen kendi cihazında çözümlenir. T.C. Kimlik No, telefon ve açık adresin kesinlikle kaydedilmez.
+        <b>🔒 %100 Tarayıcı İçi Gizlilik:</b> Yapıştırdığın metin hiçbir sunucuya gönderilmez; tamamen kendi cihazında çözümlenir. T.C. Kimlik No, telefon ve açık adresin kesinlikle kaydedilmez. Hem <b>Ön Lisans (YÖKSİS)</b> hem <b>Ortaöğretim (e-Okul Alan/Dal)</b> bilgilerini otomatik tanır!
       </div>
       <p class="small">ÖSYM AİS (<code>ais.osym.gov.tr</code>) başvuru/tercih veya eğitim bilgileri sayfasındayken <b>Ctrl+A</b> ve <b>Ctrl+C</b> ile kopyaladığın metni aşağıya yapıştır:</p>
       <textarea id="aisPasteArea" rows="9" placeholder="ÖSYM AİS sayfasından kopyaladığın metni buraya yapıştır..."></textarea>
@@ -579,36 +956,91 @@
       state.gender = mCins[1].toUpperCase().includes("ERKEK") ? "E" : "K";
       found.push("Cinsiyet");
     }
-    const progs = [];
+
+    // 1. Ön Lisans (YÖKSİS) program codes
+    const onProgs = [];
     const reProg = /\b(\d{4})\s*-\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s/()-]+)/g;
     let mp;
     while ((mp = reProg.exec(txt)) !== null) {
       const code = mp[1];
-      if (DB.programs[code] && code !== "9008" && !progs.includes(code)) {
-        progs.push(code);
+      if (ENGINES.onlisans.db.programs[code] && code !== "9008" && !onProgs.includes(code)) {
+        onProgs.push(code);
       }
     }
-    if (progs.length > 0) {
-      state.programs = progs.slice(0, 3);
-      if (progs.some(c => COMPUTER_PROGS.has(c))) state.cert_6225 = true;
-      found.push(`Bölüm (${progs.join(", ")})`);
+    if (onProgs.length > 0) {
+      state.programs = onProgs.slice(0, 3);
+      if (onProgs.some(c => isComputerProg(c))) state.cert_6225 = true;
+      found.push(`Ön Lisans (${onProgs.join(", ")})`);
     }
-    const prefCodes = [];
-    const rePos = /\b(2020\d{5})\b/g;
+
+    // 2. Ortaöğretim (e-Okul Alan + Dal) codes e.g. "9008 - ALANI YOK (Dal: -1 - DALI YOK)" or "6006 - BİLİŞİM TEKNOLOJİLERİ (Dal: 2 - WEB PROGRAMCILIĞI)"
+    const ortaProgs = [];
+    if (ENGINES.orta) {
+      const reOrta = /\b(\d{4})\s*-\s*[^\n\r(]+?(?:\(\s*Dal:\s*(-?\d+)[^)\n\r]*\))?(?=[\t\r\n]|$)/g;
+      let mo;
+      while ((mo = reOrta.exec(txt)) !== null) {
+        const alan = mo[1];
+        if (!ENGINES.orta.alanMap[alan]) continue;
+        const rawDal = mo[2] ? parseInt(mo[2], 10) : 0;
+        const dal = (!rawDal || rawDal < 0) ? "0" : String(rawDal);
+        let candidate = `${alan}-${dal}`;
+        if (!ENGINES.orta.db.programs[candidate]) {
+          candidate = ENGINES.orta.alanMap[alan].dals[0].fullCode;
+        }
+        if (ENGINES.orta.db.programs[candidate] && !ortaProgs.includes(candidate)) {
+          ortaProgs.push(candidate);
+        }
+      }
+      if (/İMAM\s*HATİP\s*LİSESİ/i.test(txt)) {
+        state.orta_imam_hatip = true;
+        found.push("İmam Hatip (2049)");
+      }
+      if (ortaProgs.length > 0) {
+        state.orta_programs = ortaProgs.slice(0, 3);
+        if (ortaProgs.some(c => isComputerProg(c))) state.cert_6225 = true;
+        found.push(`Lise Alan/Dal (${ortaProgs.join(", ")})`);
+      }
+    }
+
+    // 3. Preference codes: 2020xxxxx (Ön Lisans) & 1020xxxxx (Ortaöğretim)
+    const onPrefs = [];
+    const rePosOn = /\b(2020\d{5})\b/g;
     let mc;
-    while ((mc = rePos.exec(txt)) !== null) {
-      if (posById[mc[1]] && !prefCodes.includes(mc[1])) prefCodes.push(mc[1]);
+    while ((mc = rePosOn.exec(txt)) !== null) {
+      if (ENGINES.onlisans.posById[mc[1]] && !onPrefs.includes(mc[1])) onPrefs.push(mc[1]);
     }
-    if (prefCodes.length > 0) {
-      state.basket = prefCodes.slice(0, 30);
-      found.push(`${state.basket.length} Tercih Kodu`);
+    if (onPrefs.length > 0) {
+      state.basket = onPrefs.slice(0, 30);
+      found.push(`${state.basket.length} Ön Lisans Tercihi`);
+    }
+
+    const ortaPrefs = [];
+    if (ENGINES.orta) {
+      const rePosOrta = /\b(1020\d{5})\b/g;
+      let mco;
+      while ((mco = rePosOrta.exec(txt)) !== null) {
+        if (ENGINES.orta.posById[mco[1]] && !ortaPrefs.includes(mco[1])) ortaPrefs.push(mco[1]);
+      }
+      if (ortaPrefs.length > 0) {
+        state.orta_basket = ortaPrefs.slice(0, 30);
+        found.push(`${state.orta_basket.length} Ortaöğretim Tercihi`);
+      }
+    }
+
+    // Auto-switch level if pasted text clearly targets Ortaöğretim
+    if (ENGINES.orta && (ortaPrefs.length > 0 || (ortaProgs.length > 0 && onProgs.length === 0 && onPrefs.length === 0))) {
+      state.active_level = "orta";
+    } else if (onPrefs.length > 0) {
+      state.active_level = "onlisans";
     }
 
     if (found.length === 0) {
-      showToast("Metinde AİS bölüm veya kimlik bilgisi bulunamadı!");
+      showToast("Metinde AİS bölüm, lise alanı veya kimlik bilgisi bulunamadı!");
       return;
     }
     saveState();
+    syncLevelUI();
+    initExploreTab();
     syncProfileControls();
     renderAll();
     closeModal();
@@ -628,9 +1060,10 @@
   };
   window.onDropRow = function (e, targetIdx) {
     e.preventDefault();
+    const bsk = curBasket();
     if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
-    const moved = state.basket.splice(dragSrcIdx, 1)[0];
-    state.basket.splice(targetIdx, 0, moved);
+    const moved = bsk.splice(dragSrcIdx, 1)[0];
+    bsk.splice(targetIdx, 0, moved);
     dragSrcIdx = null;
     saveState();
     renderBasket();
@@ -641,55 +1074,60 @@
   };
 
   window.moveToTop = function (idx) {
-    if (idx <= 0 || idx >= state.basket.length) return;
-    const item = state.basket.splice(idx, 1)[0];
-    state.basket.unshift(item);
+    const bsk = curBasket();
+    if (idx <= 0 || idx >= bsk.length) return;
+    const item = bsk.splice(idx, 1)[0];
+    bsk.unshift(item);
     saveState();
     renderBasket();
     showToast("1. sıraya taşındı");
   };
 
   window.toggleBasket = function (id) {
-    const idx = state.basket.indexOf(id);
+    const bsk = curBasket();
+    const idx = bsk.indexOf(id);
     if (idx >= 0) {
-      state.basket.splice(idx, 1);
+      bsk.splice(idx, 1);
       showToast("Tercih sepetinden çıkarıldı");
     } else {
-      if (state.basket.length >= 30) {
+      if (bsk.length >= 30) {
         showToast("En fazla 30 tercih ekleyebilirsin!");
         return;
       }
-      state.basket.push(id);
-      showToast(`Sepete eklendi (${state.basket.length}/30)`);
+      bsk.push(id);
+      showToast(`Sepete eklendi (${bsk.length}/30)`);
     }
     saveState();
     renderAll();
   };
 
   window.moveBasket = function (idx, dir) {
+    const bsk = curBasket();
     const ni = idx + dir;
-    if (ni < 0 || ni >= state.basket.length) return;
-    const tmp = state.basket[idx];
-    state.basket[idx] = state.basket[ni];
-    state.basket[ni] = tmp;
+    if (ni < 0 || ni >= bsk.length) return;
+    const tmp = bsk[idx];
+    bsk[idx] = bsk[ni];
+    bsk[ni] = tmp;
     saveState();
     renderBasket();
   };
 
   window.sortBasket = function (mode) {
+    const eng = curEng();
+    const bsk = curBasket();
     const evalMap = {};
-    state.basket.forEach(id => {
-      const p = posById[id];
+    bsk.forEach(id => {
+      const p = eng.posById[id];
       if (p) evalMap[id] = evaluatePosition(p);
     });
-    state.basket.sort((a, b) => {
+    bsk.sort((a, b) => {
       const ea = evalMap[a]?.chance || { desirability: 0, estMid: 80 };
       const eb = evalMap[b]?.chance || { desirability: 0, estMid: 80 };
       if (mode === "strategy") return eb.desirability - ea.desirability;
       if (mode === "chance") return ea.estMid - eb.estMid;
       if (mode === "type") {
         const rankT = t => (t === "MEMUR" ? 3 : (t === "KİT SÖZLEŞMELİ PERSONEL" ? 2 : 1));
-        return rankT(posById[b].type) - rankT(posById[a].type) || eb.desirability - ea.desirability;
+        return rankT(eng.posById[b].type) - rankT(eng.posById[a].type) || eb.desirability - ea.desirability;
       }
       return 0;
     });
@@ -701,15 +1139,16 @@
   window.autoFillBasket = function () {
     const items = currentFilteredEligible.slice();
     items.sort((a, b) => b.eval.chance.desirability - a.eval.chance.desirability);
-    state.basket = items.slice(0, 30).map(x => x.pos.id);
+    const selected = items.slice(0, 30).map(x => x.pos.id);
+    setCurBasket(selected);
     saveState();
     renderAll();
     switchTab("tab-basket");
-    showToast(`${state.basket.length} uygun kadro strateji sırasıyla sepete eklendi!`);
+    showToast(`${selected.length} uygun kadro strateji sırasıyla sepete eklendi!`);
   };
 
   window.clearBasket = function () {
-    state.basket = [];
+    setCurBasket([]);
     saveState();
     renderAll();
     showToast("Tercih sepeti temizlendi");
@@ -717,17 +1156,21 @@
 
   // Export CSV (Excel Turkish UTF-8 BOM compatible)
   window.downloadBasketCsv = function () {
-    if (state.basket.length === 0) {
+    const eng = curEng();
+    const bsk = curBasket();
+    if (bsk.length === 0) {
       showToast("Önce sepetine tercih eklemelisin!");
       return;
     }
-    const headers = ["Tercih Sırası", "ÖSYM Kodu", "Kurum Adı", "Ünvan", "İl", "İlçe", "İstihdam Şekli", "Kontenjan", "Aranan Nitelikler", "Tahmini Taban", "İhtimal"];
-    const rows = state.basket.map((id, i) => {
-      const p = posById[id];
-      if (!p) return [i + 1, id];
+    const headers = ["Tercih Sırası", "Düzey", "ÖSYM Kodu", "Kurum Adı", "Ünvan", "İl", "İlçe", "İstihdam Şekli", "Kontenjan", "Aranan Nitelikler", "Tahmini Taban", "İhtimal"];
+    const lvlName = isOrta() ? "Ortaöğretim" : "Ön Lisans";
+    const rows = bsk.map((id, i) => {
+      const p = eng.posById[id];
+      if (!p) return [i + 1, lvlName, id];
       const ev = evaluatePosition(p);
       return [
         i + 1,
+        lvlName,
         p.id,
         `"${p.inst.replace(/"/g, '""')}"`,
         `"${p.title.replace(/"/g, '""')}"`,
@@ -744,7 +1187,7 @@
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `KPSS_2026_2_Tercih_Listem_${state.basket.length}.csv`;
+    a.download = `KPSS_2026_2_${isOrta() ? 'Ortaogretim' : 'OnLisans'}_Tercih_Listem_${bsk.length}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -753,7 +1196,9 @@
 
   // Detail Modal
   window.openDetail = function (id) {
-    const p = posById[id];
+    const eng = curEng();
+    const DB = eng.db;
+    const p = eng.posById[id];
     if (!p) return;
     const ev = evaluatePosition(p);
     const eduHtml = p.edu.map(ec => {
@@ -776,15 +1221,17 @@
       ? `<div class="alert danger"><b>Eksik Belge Uyarısı (Belgesiz Tercih Etme!):</b><ul style="margin:6px 0 0 18px">${ev.missingDocs.map(d => `<li>${d.label}</li>`).join("")}</ul></div>`
       : (ev.status === "eligible"
           ? `<div class="alert ok"><b>✅ Tam Uygunluk:</b> Seçtiğin profil bu kadronun tüm mezuniyet, yaş, cinsiyet ve belge koşullarını eksiksiz karşılıyor.</div>`
-          : `<div class="alert danger"><b>❌ Uygun Değil:</b> Mezuniyet alanın, cinsiyet veya yaş koşulu bu kadroyla eşleşmiyor.</div>`);
+          : `<div class="alert danger"><b>❌ Uygun Değil:</b> Mezuniyet alanın/dalın, cinsiyet veya yaş koşulu bu kadroyla eşleşmiyor.</div>`);
 
-    const inBasket = state.basket.includes(p.id);
-    const inCmp = state.compare.includes(p.id);
+    const dutyTags = (ev.dutyBadges || []).map(b => `<span class="tag duty">${b}</span>`).join("");
+    const inBasket = curBasket().includes(p.id);
+    const inCmp = curCompare().includes(p.id);
     document.getElementById("modalBody").innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:start;gap:10px">
         <div>
           <span class="osym-code" title="Kodu kopyalamak için tıkla" onclick="copyText('${p.id}', 'ÖSYM kodu kopyalandı: ${p.id}', this)">📋 ${p.id}</span>
           ${empTag(p)}
+          ${dutyTags}
           <span class="tag cond">${CITY_REGION[p.city] || "Türkiye"}</span>
           <h3 style="margin-top:8px">${p.inst} — ${p.title}</h3>
           <div class="small">${p.city} / ${p.district} · Birim: ${p.unit} · Teşkilat: ${p.org} · Kontenjan: <b>${p.quota}</b> · Kılavuz Sayfa: ${p.page}</div>
@@ -796,10 +1243,10 @@
         <div class="stat-card">
           <div class="stat-label">Tahmini Taban Bandı</div>
           <div class="stat-val">${ev.chance ? ev.chance.estBand : "-"}</div>
-          <div class="stat-sub">Geçmiş KPSS eğilimlerine göre referans tahmin</div>
+          <div class="stat-sub">Kontenjan, il ve statüye göre referans tahmin</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Senin Puanınla (${state.score}) İhtimal</div>
+          <div class="stat-label">Senin Puanınla (${curScore()}) İhtimal</div>
           <div class="stat-val"><span class="chance c-${ev.chance ? ev.chance.tier : 'orta'}">${ev.chance ? ev.chance.label : "-"}</span></div>
           <div class="stat-sub">SBB Kayıt No: ${p.sbb}</div>
         </div>
@@ -832,6 +1279,7 @@
   };
 
   window.simulateCert = function (code) {
+    const DB = curEng().db;
     if (code === "6551") state.ogg = "unarmed";
     else if (code === "7304") state.ogg = "armed";
     else if (code === "6225") state.cert_6225 = true;
@@ -870,11 +1318,16 @@
   };
 
   function syncProfileControls() {
+    const eng = curEng();
+    const DB = eng.db;
+    const progs = curProgs();
+    const scVal = curScore();
+
     const box = document.getElementById("selectedProgs");
-    if (state.programs.length === 0) {
-      box.innerHTML = `<span class="small" style="color:var(--vlow)">Henüz bölüm seçilmedi — yukarıdan bölümünü ara ve seç.</span>`;
+    if (progs.length === 0) {
+      box.innerHTML = `<span class="small" style="color:var(--vlow)">Henüz ${isOrta() ? 'alan/dal' : 'bölüm'} seçilmedi — yukarıdan ara ve seç.</span>`;
     } else {
-      box.innerHTML = state.programs.map(pc => `
+      box.innerHTML = progs.map(pc => `
         <span class="prog-chip">
           <span>${pc} · ${DB.programs[pc] || pc}</span>
           <button title="Kaldır" onclick="removeProg('${pc}')">×</button>
@@ -882,32 +1335,46 @@
       `).join("");
     }
 
+    // Sync Ortaöğretim 2-step dropdowns & İmam Hatip chip
+    if (isOrta() && ENGINES.orta) {
+      const firstProg = progs[0] || "9008-0";
+      const dash = firstProg.indexOf("-");
+      const alanCode = dash > 0 ? firstProg.slice(0, dash) : firstProg;
+      const selAlan = document.getElementById("selOrtaAlan");
+      if (selAlan && ENGINES.orta.alanMap[alanCode]) {
+        selAlan.value = alanCode;
+        populateOrtaDalSelect(alanCode, firstProg);
+      }
+      const chkIh = document.getElementById("chkImamHatip");
+      if (chkIh) chkIh.classList.toggle("on", !!state.orta_imam_hatip);
+    }
+
     // Update mobile compact profile summary bar
     const mobTitle = document.getElementById("mobProfTitle");
     const mobSub = document.getElementById("mobProfSub");
     if (mobTitle) {
-      const pName = state.programs.length
-        ? state.programs.map(c => DB.programs[c] || c).join(" + ")
-        : "Bölüm Seçilmedi";
-      mobTitle.textContent = `🎓 ${pName}`;
+      const pName = progs.length
+        ? progs.map(c => DB.programs[c] || c).join(" + ")
+        : (isOrta() ? "Alan/Dal Seçilmedi" : "Bölüm Seçilmedi");
+      mobTitle.textContent = `${isOrta() ? '🏫' : '🎓'} ${pName}`;
     }
     if (mobSub) {
       const gTxt = state.gender === "E" ? "Erkek" : (state.gender === "K" ? "Kadın" : "Tümü");
       const lTxt = state.licenses.length ? state.licenses.join(",") + " Ehliyet" : "Ehliyetsiz";
-      mobSub.textContent = `Puan: ${state.score} · ${gTxt} · ${lTxt}`;
+      mobSub.textContent = `${eng.scoreType}: ${scVal} · ${gTxt} · ${lTxt}`;
     }
 
     document.getElementById("inpFullName").value = state.full_name || "";
     const wpFn = document.getElementById("wpFullName");
     if (wpFn) wpFn.value = state.full_name || "";
     const wpSc = document.getElementById("wpScore");
-    if (wpSc) wpSc.value = state.score;
+    if (wpSc) wpSc.value = scVal;
     const wpPh = document.getElementById("wpPhone");
     if (wpPh) wpPh.value = state.wp_phone || "";
 
     document.getElementById("inpGender").value = state.gender;
     document.getElementById("inpBirthYear").value = state.birth_year;
-    document.getElementById("inpScore").value = state.score;
+    document.getElementById("inpScore").value = scVal;
     document.getElementById("inpOgg").value = state.ogg;
     document.getElementById("inpIsg").value = state.isg;
     document.getElementById("inpYdsEn").value = state.yds_en;
@@ -924,12 +1391,15 @@
   }
 
   window.addProg = function (code) {
+    const DB = curEng().db;
     if (!DB.programs[code]) return;
-    if (!state.programs.includes(code)) {
-      if (state.programs.length >= 3) state.programs.shift();
-      state.programs.push(code);
+    const progs = curProgs().slice();
+    if (!progs.includes(code)) {
+      if (progs.length >= 3) progs.shift();
+      progs.push(code);
     }
-    if (COMPUTER_PROGS.has(code)) state.cert_6225 = true;
+    setCurProgs(progs);
+    if (isComputerProg(code)) state.cert_6225 = true;
     document.getElementById("progSearch").value = "";
     document.getElementById("progAcList").classList.remove("open");
     saveState();
@@ -938,8 +1408,11 @@
   };
 
   window.setPresetProg = function (code) {
-    state.programs = [code];
-    state.cert_6225 = COMPUTER_PROGS.has(code);
+    const DB = curEng().db;
+    if (!DB.programs[code]) return;
+    setCurProgs([code]);
+    if (isComputerProg(code)) state.cert_6225 = true;
+    if (isOrta() && code.startsWith("6026-")) state.orta_imam_hatip = true;
     saveState();
     syncProfileControls();
     renderAll();
@@ -947,7 +1420,7 @@
   };
 
   window.removeProg = function (code) {
-    state.programs = state.programs.filter(x => x !== code);
+    setCurProgs(curProgs().filter(x => x !== code));
     saveState();
     syncProfileControls();
     renderAll();
@@ -966,6 +1439,8 @@
   };
 
   function renderAll() {
+    const DB = curEng().db;
+    const bsk = curBasket();
     const eligible = [];
     const unlockable = [];
     for (const pos of DB.positions) {
@@ -975,7 +1450,7 @@
     }
 
     document.getElementById("cntEligible").textContent = eligible.length;
-    document.getElementById("cntBasket").textContent = `${state.basket.length}/30`;
+    document.getElementById("cntBasket").textContent = `${bsk.length}/30`;
     document.getElementById("cntUnlock").textContent = unlockable.length;
 
     renderEligibleTab(eligible, unlockable);
@@ -985,14 +1460,19 @@
   }
 
   function renderEligibleTab(eligible, unlockable) {
+    const eng = curEng();
+    const anyEdu = eng.anyEdu;
+    const bsk = curBasket();
+    const cmp = curCompare();
+
     const totQuota = eligible.reduce((s, x) => s + x.pos.quota, 0);
     const memurCnt = eligible.filter(x => x.pos.type === "MEMUR").reduce((s, x) => s + x.pos.quota, 0);
     const kitCnt = eligible.filter(x => x.pos.type === "KİT SÖZLEŞMELİ PERSONEL").reduce((s, x) => s + x.pos.quota, 0);
     const sozCnt = totQuota - memurCnt - kitCnt;
-    const ownFieldCnt = eligible.filter(x => !x.pos.edu.includes("3001")).reduce((s, x) => s + x.pos.quota, 0);
+    const ownFieldCnt = eligible.filter(x => !x.pos.edu.includes(anyEdu)).reduce((s, x) => s + x.pos.quota, 0);
     const unlockQuota = unlockable.reduce((s, x) => s + x.pos.quota, 0);
 
-    const allowedEdu = [...allowedEduCodes(state.programs)].sort();
+    const allowedEdu = [...allowedEduCodes(curProgs())].sort();
     document.getElementById("statsEligible").innerHTML = `
       <div class="stat-card">
         <div class="stat-label">Tam Uygun Kadro</div>
@@ -1000,9 +1480,9 @@
         <div class="stat-sub">Kodların: <b>${allowedEdu.join(", ") || "-"}</b></div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Alan Kadrosu vs 3001</div>
+        <div class="stat-label">Alan Kadrosu vs ${anyEdu}</div>
         <div class="stat-val">${ownFieldCnt} <span style="font-size:14px;color:var(--mut);font-weight:700">alan · ${totQuota - ownFieldCnt} genel</span></div>
-        <div class="stat-sub">Kendi bölümünde şansın daha yüksektir</div>
+        <div class="stat-sub">${isOrta() ? 'Meslek alanında rekabet çok daha düşüktür' : 'Kendi bölümünde şansın daha yüksektir'}</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">İstihdam Dağılımı</div>
@@ -1027,12 +1507,12 @@
       if (region && CITY_REGION[pos.city] !== region) return false;
       if (city && pos.city !== city) return false;
       if (type && pos.type !== type) return false;
-      if (scope === "own" && pos.edu.includes("3001")) return false;
-      if (scope === "3001" && !pos.edu.includes("3001")) return false;
+      if (scope === "own" && pos.edu.includes(anyEdu)) return false;
+      if ((scope === "any" || scope === "3001" || scope === "2001") && !pos.edu.includes(anyEdu)) return false;
       if (scope === "nostay" && ev.stayYears > 0) return false;
       if (scope === "noshift" && ev.badges.includes("Vardiya")) return false;
       if (q) {
-        const hay = normTr(`${pos.id} ${pos.inst} ${pos.title} ${pos.city} ${pos.district} ${pos.nits.join(" ")}`);
+        const hay = normTr(`${pos.id} ${pos.inst} ${pos.title} ${pos.city} ${pos.district} ${pos.nits.join(" ")} ${(ev.dutyBadges || []).join(" ")}`);
         if (!q.split(" ").every(t => hay.includes(t))) return false;
       }
       return true;
@@ -1051,13 +1531,14 @@
 
     const tbody = document.getElementById("eligibleTbody");
     if (list.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:34px;color:var(--mut)">Seçtiğin filtrelere uygun kadro bulunamadı. Bölge/şehir filtresini sıfırlamayı veya sol panelden bölümünü kontrol etmeyi dene.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:34px;color:var(--mut)">Seçtiğin filtrelere uygun kadro bulunamadı. Bölge/şehir filtresini sıfırlamayı veya sol panelden mezuniyet alanını kontrol etmeyi dene.</td></tr>`;
       return;
     }
 
     tbody.innerHTML = list.slice(0, 250).map(({ pos, eval: ev }, i) => {
-      const inB = state.basket.includes(pos.id);
-      const inC = state.compare.includes(pos.id);
+      const inB = bsk.includes(pos.id);
+      const inC = cmp.includes(pos.id);
+      const dutyTags = (ev.dutyBadges || []).map(b => `<span class="tag duty">${b}</span>`).join("");
       const condTags = ev.badges.map(b => `<span class="tag cond">${b}</span>`).join("");
       return `
         <tr>
@@ -1069,7 +1550,7 @@
           </td>
           <td class="c-city"><b>${pos.city}</b> <span class="small">/ ${pos.district} (${CITY_REGION[pos.city] || ""})</span></td>
           <td class="c-quota"><b>${pos.quota}</b></td>
-          <td class="c-status">${empTag(pos)}<div>${condTags}</div></td>
+          <td class="c-status">${empTag(pos)}<div>${dutyTags}${condTags}</div></td>
           <td class="c-chance">
             <span class="chance c-${ev.chance.tier}">${ev.chance.label}</span>
             <div class="small">~${ev.chance.estBand}</div>
@@ -1094,7 +1575,7 @@
   }
 
   window.copySinglePlace = function (id) {
-    const p = posById[id];
+    const p = curEng().posById[id];
     if (!p) return;
     const loc = p.district && p.district !== "-" ? `${p.city} / ${p.district}` : p.city;
     const txt = `${p.inst} / ${p.title} (${loc} - ${formatEmpShort(p)})`;
@@ -1102,7 +1583,8 @@
   };
 
   window.copyStepCode = function (idx) {
-    const id = state.basket[idx];
+    const bsk = curBasket();
+    const id = bsk[idx];
     if (!id) return;
     copiedSteps.add(idx);
     nextStepIdx = idx + 1;
@@ -1120,12 +1602,14 @@
   function renderAisStepStrip() {
     const strip = document.getElementById("aisStepStrip");
     if (!strip) return;
-    if (state.basket.length === 0) {
+    const eng = curEng();
+    const bsk = curBasket();
+    if (bsk.length === 0) {
       strip.innerHTML = `<span class="small">Sepete kadro eklediğinde sıralı kopyalama butonları burada oluşur.</span>`;
       return;
     }
-    strip.innerHTML = state.basket.map((id, idx) => {
-      const p = posById[id];
+    strip.innerHTML = bsk.map((id, idx) => {
+      const p = eng.posById[id];
       const isDone = copiedSteps.has(idx);
       const isNext = !isDone && idx === nextStepIdx;
       const cls = isDone ? "step-chip done" : (isNext ? "step-chip next" : "step-chip");
@@ -1135,23 +1619,25 @@
   }
 
   window.copyBasketMode = function (mode) {
-    if (state.basket.length === 0) {
+    const eng = curEng();
+    const bsk = curBasket();
+    if (bsk.length === 0) {
       showToast("Sepetin henüz boş!");
       return;
     }
     if (mode === "codes_newline") {
-      window.copyText(state.basket.join("\n"), `${state.basket.length} adet ÖSYM kodu alt alta kopyalandı!`);
+      window.copyText(bsk.join("\n"), `${bsk.length} adet ÖSYM kodu alt alta kopyalandı!`);
     } else if (mode === "codes_comma") {
-      window.copyText(state.basket.join(", "), `${state.basket.length} adet ÖSYM kodu virgülle kopyalandı!`);
+      window.copyText(bsk.join(", "), `${bsk.length} adet ÖSYM kodu virgülle kopyalandı!`);
     } else if (mode === "places_full") {
-      const txt = state.basket.map((id, i) => posById[id] ? formatPlaceLine(posById[id], i, false) : `${i + 1}. ${id}`).join("\n");
-      window.copyText(txt, `${state.basket.length} adet tercih yeri (kodsuz) kopyalandı!`);
+      const txt = bsk.map((id, i) => eng.posById[id] ? formatPlaceLine(eng.posById[id], i, false) : `${i + 1}. ${id}`).join("\n");
+      window.copyText(txt, `${bsk.length} adet tercih yeri (kodsuz) kopyalandı!`);
     } else if (mode === "places_short") {
-      const txt = state.basket.map((id, i) => posById[id] ? formatPlaceLine(posById[id], i, true) : `${i + 1}. ${id}`).join("\n");
-      window.copyText(txt, `${state.basket.length} adet kısa tercih yeri özeti kopyalandı!`);
+      const txt = bsk.map((id, i) => eng.posById[id] ? formatPlaceLine(eng.posById[id], i, true) : `${i + 1}. ${id}`).join("\n");
+      window.copyText(txt, `${bsk.length} adet kısa tercih yeri özeti kopyalandı!`);
     } else if (mode === "combined") {
-      const txt = state.basket.map((id, i) => {
-        const p = posById[id];
+      const txt = bsk.map((id, i) => {
+        const p = eng.posById[id];
         if (!p) return `${i + 1}. ${id}`;
         const loc = p.district && p.district !== "-" ? `${p.city} / ${p.district}` : p.city;
         return `${i + 1}. ${p.id} | ${p.inst} / ${p.title} — ${loc} [${formatEmpShort(p)}, ${p.quota} Kişi]`;
@@ -1161,6 +1647,11 @@
   };
 
   function renderBasket() {
+    const eng = curEng();
+    const DB = eng.db;
+    const bsk = curBasket();
+    const progs = curProgs();
+
     const tbody = document.getElementById("basketTbody");
     const outCodes = document.getElementById("basketCodesOut");
     const outPlaces = document.getElementById("basketPlacesOut");
@@ -1169,15 +1660,16 @@
     const printHdr = document.getElementById("printHeaderBox");
 
     if (printHdr) {
-      const progTxt = state.programs.map(c => `${c} - ${DB.programs[c] || c}`).join(", ");
+      const progTxt = progs.map(c => `${c} - ${DB.programs[c] || c}`).join(", ");
+      const lvlTitle = isOrta() ? "Ortaöğretim (Tablo-1)" : "Ön Lisans (Tablo-2)";
       printHdr.innerHTML = `
-        <h2 style="margin:0 0 4px">KPSS-2026/2 Ön Lisans Tercih Listesi</h2>
-        <div><b>Aday:</b> ${state.full_name || "-"} · <b>KPSSP93 Puanı:</b> ${state.score} · <b>Bölüm:</b> ${progTxt} · <b>Tercih Sayısı:</b> ${state.basket.length}/30</div>
+        <h2 style="margin:0 0 4px">KPSS-2026/2 ${lvlTitle} Tercih Listesi</h2>
+        <div><b>Aday:</b> ${state.full_name || "-"} · <b>${eng.scoreType} Puanı:</b> ${curScore()} · <b>Mezuniyet:</b> ${progTxt} · <b>Tercih Sayısı:</b> ${bsk.length}/30</div>
       `;
     }
 
-    if (state.basket.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--mut)">Tercih sepetin henüz boş. "Bana Uygun Kadrolar" sekmesinden <b>+ Ekle</b> butonuna basabilir veya <b>✨ İlk 30'u Otomatik Doldur</b> butonunu kullanabilirsin.</td></tr>`;
+    if (bsk.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--mut)">${isOrta() ? 'Ortaöğretim' : 'Ön Lisans'} tercih sepetin henüz boş. "Uygun Kadrolar" sekmesinden <b>+ Ekle</b> butonuna basabilir veya <b>✨ İlk 30'u Strateji Sırasıyla Doldur</b> butonunu kullanabilirsin.</td></tr>`;
       outCodes.value = "";
       if (outPlaces) outPlaces.value = "";
       if (outCombined) outCombined.value = "";
@@ -1194,8 +1686,8 @@
     let riskWarnings = [];
     let idealCnt = 0, realCnt = 0, safeCnt = 0, totalQ = 0;
 
-    tbody.innerHTML = state.basket.map((id, idx) => {
-      const p = posById[id];
+    tbody.innerHTML = bsk.map((id, idx) => {
+      const p = eng.posById[id];
       if (!p) return "";
       totalQ += p.quota;
       const ev = evaluatePosition(p);
@@ -1207,6 +1699,7 @@
       else if (rk === 2) realCnt++;
       else safeCnt++;
 
+      const dutyTags = (ev.dutyBadges || []).map(b => `<span class="tag duty">${b}</span>`).join("");
       return `
         <tr draggable="true" ondragstart="onDragStartRow(event,${idx})" ondragover="onDragOverRow(event)" ondrop="onDropRow(event,${idx})" ondragend="onDragEndRow(event)">
           <td class="c-idx"><span class="drag-handle no-print" title="Sürükleyip sırala">☰</span><b>${idx + 1}. Tercih</b></td>
@@ -1218,7 +1711,7 @@
           </td>
           <td class="c-city"><b>${p.city}</b> <span class="small">/ ${p.district}</span></td>
           <td class="c-quota"><b>${p.quota}</b></td>
-          <td class="c-status">${empTag(p)}</td>
+          <td class="c-status">${empTag(p)}<div>${dutyTags}</div></td>
           <td class="c-chance"><span class="chance c-${ev.chance ? ev.chance.tier : 'orta'}">${ev.chance ? ev.chance.label : '-'}</span> <div class="small">~${ev.chance ? ev.chance.estBand : ''}</div></td>
           <td class="c-actions no-print" style="white-space:nowrap">
             <button class="btn sec sm" title="1. sıraya taşı" onclick="moveToTop(${idx})">🔝</button>
@@ -1236,7 +1729,7 @@
         <div class="coach-grid no-print">
           <div class="stat-card">
             <div class="stat-label">Toplam Seçilen</div>
-            <div class="stat-val">${state.basket.length}<span style="font-size:15px;color:var(--mut)">/30</span></div>
+            <div class="stat-val">${bsk.length}<span style="font-size:15px;color:var(--mut)">/30</span></div>
             <div class="stat-sub">Toplam ${totalQ} kişilik kontenjan havuzu</div>
           </div>
           <div class="stat-card">
@@ -1258,13 +1751,13 @@
       `;
     }
 
-    outCodes.value = state.basket.join("\n");
+    outCodes.value = bsk.join("\n");
     if (outPlaces) {
-      outPlaces.value = state.basket.map((id, i) => posById[id] ? formatPlaceLine(posById[id], i, false) : `${i + 1}. ${id}`).join("\n");
+      outPlaces.value = bsk.map((id, i) => eng.posById[id] ? formatPlaceLine(eng.posById[id], i, false) : `${i + 1}. ${id}`).join("\n");
     }
     if (outCombined) {
-      outCombined.value = state.basket.map((id, i) => {
-        const p = posById[id];
+      outCombined.value = bsk.map((id, i) => {
+        const p = eng.posById[id];
         if (!p) return `${i + 1}. ${id}`;
         const loc = p.district && p.district !== "-" ? `${p.city} / ${p.district}` : p.city;
         return `${i + 1}. ${p.id} | ${p.inst} / ${p.title} — ${loc} [${formatEmpShort(p)}, ${p.quota} Kişi]`;
@@ -1278,11 +1771,12 @@
     if (riskWarnings.length > 0) {
       riskBox.innerHTML = `<div class="alert danger"><b>⚠️ PUAN YANMA RİSKİ TESPİT EDİLDİ!</b><ul style="margin:6px 0 0 18px">${riskWarnings.map(w => `<li>${w}</li>`).join("")}</ul></div>`;
     } else {
-      riskBox.innerHTML = `<div class="alert ok"><b>✅ Sıfır Belge Riski Denetimi Başarılı:</b> Sepetindeki ${state.basket.length} kadronun tamamı seçtiğin mezuniyet alanına, yaş/cinsiyet bilgine ve mevcut belgelerine %100 uyumludur. Satırları <b>☰</b> ikonundan sürükleyerek de sıralayabilirsin.</div>`;
+      riskBox.innerHTML = `<div class="alert ok"><b>✅ Sıfır Belge Riski Denetimi Başarılı:</b> Sepetindeki ${bsk.length} kadronun tamamı seçtiğin mezuniyet alanına, yaş/cinsiyet bilgine ve mevcut belgelerine %100 uyumludur. Satırları <b>☰</b> ikonundan sürükleyerek de sıralayabilirsin.</div>`;
     }
   }
 
   function renderUnlockTab(unlockable) {
+    const DB = curEng().db;
     const groups = {};
     unlockable.forEach(({ pos, eval: ev }) => {
       ev.missingDocs.forEach(d => {
@@ -1305,7 +1799,7 @@
     const sortedGroups = Object.values(groups).sort((a, b) => b.quota - a.quota);
     const grid = document.getElementById("unlockDocGrid");
     if (sortedGroups.length === 0) {
-      grid.innerHTML = `<div class="alert ok">Seçtiğin bölüm için belge eksikliği nedeniyle kapalı kalan ek kadro bulunmuyor!</div>`;
+      grid.innerHTML = `<div class="alert ok">Seçtiğin mezuniyet alanı için belge eksikliği nedeniyle kapalı kalan ek kadro bulunmuyor!</div>`;
     } else {
       grid.innerHTML = sortedGroups.map(g => `
         <div class="doc-card">
@@ -1337,11 +1831,13 @@
 
   // Explore Tab: Visual Charts + Leaderboard + Full Dictionary
   function initExploreTab() {
-    const cityOpts = `<option value="">Tüm İller (80 İl)</option>` + DB.meta.cities.map(c => `<option value="${c}">${c}</option>`).join("");
+    const eng = curEng();
+    const DB = eng.db;
+    const cityCount = DB.meta.cities.length;
+    const cityOpts = `<option value="">Tüm İller (${cityCount} İl)</option>` + DB.meta.cities.map(c => `<option value="${c}">${c}</option>`).join("");
     document.getElementById("fltCity").innerHTML = cityOpts;
     document.getElementById("expCity").innerHTML = cityOpts;
 
-    // Overall distribution & top cities/institutions charts
     const cityQ = {};
     const instQ = {};
     let memQ = 0, kitQ = 0, sozQ = 0;
@@ -1358,7 +1854,7 @@
       <div class="stat-card">
         <div class="stat-label">Toplam Açılan Kontenjan</div>
         <div class="stat-val" style="color:var(--ac)">${tot} <span style="font-size:14px;color:var(--mut)">kişi</span></div>
-        <div class="stat-sub">${DB.meta.total_positions} farklı kadro satırı · 80 İl</div>
+        <div class="stat-sub">${DB.meta.total_positions} farklı kadro satırı · ${cityCount} İl</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">4/B Sözleşmeli Personel</div>
@@ -1368,17 +1864,17 @@
       <div class="stat-card">
         <div class="stat-label">KİT Sözleşmeli (399)</div>
         <div class="stat-val" style="color:var(--mid)">${kitQ} <span style="font-size:14px;color:var(--mut)">(%${Math.round(kitQ*100/tot)})</span></div>
-        <div class="stat-sub">TCDD, DHMİ, TTK, TMO, DMO vb.</div>
+        <div class="stat-sub">TCDD, TÜRASAŞ, TİGEM, TMO, DMO vb.</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Kadrolu Memur (657-4/A)</div>
         <div class="stat-val" style="color:var(--ok)">${memQ} <span style="font-size:14px;color:var(--mut)">(%${Math.round(memQ*100/tot)})</span></div>
-        <div class="stat-sub">Merkez Kurumlar, GİB, Ticaret vb.</div>
+        <div class="stat-sub">Merkez Kurumlar, Üniversiteler, KGK vb.</div>
       </div>
     `;
 
     const topCities = Object.entries(cityQ).sort((a, b) => b[1] - a[1]).slice(0, 12);
-    const maxCity = topCities[0][1];
+    const maxCity = topCities[0] ? topCities[0][1] : 1;
     document.getElementById("chartTopCities").innerHTML = topCities.map(([c, q]) => `
       <div class="bar-row" title="${c} kadrolarını filtrelemek için tıkla" onclick="filterByCityJump('${c}')">
         <div class="bar-label">📍 ${c}</div>
@@ -1388,7 +1884,7 @@
     `).join("");
 
     const topInsts = Object.entries(instQ).sort((a, b) => b[1] - a[1]).slice(0, 12);
-    const maxInst = topInsts[0][1];
+    const maxInst = topInsts[0] ? topInsts[0][1] : 1;
     document.getElementById("chartTopInsts").innerHTML = topInsts.map(([ins, q]) => {
       const safeIns = ins.replace(/'/g, "\\'");
       return `
@@ -1403,7 +1899,8 @@
     const eduStats = Object.values(DB.edu_quals).map(eq => {
       const matching = DB.positions.filter(p => p.edu.includes(eq.code));
       const q = matching.reduce((s, p) => s + p.quota, 0);
-      return { code: eq.code, desc: eq.desc, posCount: matching.length, quota: q, sampleProg: eq.programs[0] || "" };
+      const sampleProg = eq.code === "2001" ? "9008-0" : (eq.programs[0] || "");
+      return { code: eq.code, desc: eq.desc, posCount: matching.length, quota: q, sampleProg };
     }).filter(x => x.quota > 0).sort((a, b) => b.quota - a.quota);
 
     document.getElementById("leaderboardTbody").innerHTML = eduStats.slice(0, 35).map((x, idx) => `
@@ -1413,7 +1910,7 @@
         <td>${x.desc}</td>
         <td>${x.posCount}</td>
         <td><b>${x.quota}</b></td>
-        <td>${x.sampleProg ? `<button class="btn sec sm" onclick="setPresetProg('${x.sampleProg}');switchTab('tab-eligible')">Bu Bölümü Seç</button>` : `<span class="small">Tüm Bölümler</span>`}</td>
+        <td>${x.sampleProg && DB.programs[x.sampleProg] ? `<button class="btn sec sm" onclick="setPresetProg('${x.sampleProg}');switchTab('tab-eligible')">${x.code === '2001' ? '2001 Seç' : 'Bu Alanı Seç'}</button>` : `<span class="small">Tüm Mezunlar</span>`}</td>
       </tr>
     `).join("");
 
@@ -1421,6 +1918,8 @@
   }
 
   window.renderExploreSearch = function () {
+    const eng = curEng();
+    const DB = eng.db;
     const q = normTr(document.getElementById("expQuery").value);
     const city = document.getElementById("expCity").value;
     const list = DB.positions.filter(pos => {
@@ -1433,33 +1932,43 @@
     });
 
     document.getElementById("expCount").textContent = `${list.length} kadro / ${list.reduce((s,p)=>s+p.quota,0)} toplam kontenjan`;
-    document.getElementById("expTbody").innerHTML = list.slice(0, 150).map(pos => `
-      <tr>
-        <td class="c-code"><span class="osym-code" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
-        <td class="c-title"><b>${pos.title}</b><div class="small">${pos.inst}</div></td>
-        <td class="c-city"><b>${pos.city}</b> <span class="small">/ ${pos.district}</span></td>
-        <td class="c-quota"><b>${pos.quota}</b></td>
-        <td class="c-status">${empTag(pos)}</td>
-        <td class="c-chance small">Kodlar: ${pos.nits.join(", ")}</td>
-        <td class="c-actions" style="white-space:nowrap">
-          <button class="btn sec sm" onclick="toggleCompare('${pos.id}')">⚖️</button>
-          <button class="btn sec sm" onclick="openDetail('${pos.id}')">İncele</button>
-        </td>
-      </tr>
-    `).join("");
+    document.getElementById("expTbody").innerHTML = list.slice(0, 150).map(pos => {
+      const { dutyBadges } = detectDestekDuties(pos);
+      const dutyHtml = dutyBadges.map(b => `<span class="tag duty">${b}</span>`).join("");
+      return `
+        <tr>
+          <td class="c-code"><span class="osym-code" onclick="copyText('${pos.id}', 'ÖSYM kodu kopyalandı: ${pos.id}', this)">📋 ${pos.id}</span></td>
+          <td class="c-title"><b>${pos.title}</b><div class="small">${pos.inst}</div></td>
+          <td class="c-city"><b>${pos.city}</b> <span class="small">/ ${pos.district}</span></td>
+          <td class="c-quota"><b>${pos.quota}</b></td>
+          <td class="c-status">${empTag(pos)}<div>${dutyHtml}</div></td>
+          <td class="c-chance small">Kodlar: ${pos.nits.join(", ")}</td>
+          <td class="c-actions" style="white-space:nowrap">
+            <button class="btn sec sm" onclick="toggleCompare('${pos.id}')">⚖️</button>
+            <button class="btn sec sm" onclick="openDetail('${pos.id}')">İncele</button>
+          </td>
+        </tr>
+      `;
+    }).join("");
 
     const rawQ = document.getElementById("expQuery").value.trim();
     const dictBox = document.getElementById("nitDictBox");
     if (/^\d{4}$/.test(rawQ)) {
       if (DB.edu_quals[rawQ]) {
         const eq = DB.edu_quals[rawQ];
-        const pNames = eq.programs.map(pc => `${pc} (${DB.programs[pc] || ""})`).join(", ");
-        dictBox.innerHTML = `<div class="alert info"><b>Öğrenim Nitelik Kodu ${rawQ}:</b> ${eq.desc}<div class="small" style="margin-top:4px">Kapsadığı bölüm kodları: ${pNames || "Tüm Ön Lisans Bölümleri"}</div></div>`;
+        const pNames = eq.programs.slice(0, 18).map(pc => `${pc} (${DB.programs[pc] || ""})`).join(", ") + (eq.programs.length > 18 ? ` ... (+${eq.programs.length - 18} dal)` : "");
+        dictBox.innerHTML = `<div class="alert info"><b>Öğrenim Nitelik Kodu ${rawQ}:</b> ${eq.desc}<div class="small" style="margin-top:4px">Kapsadığı kodlar: ${pNames || "Tüm Mezunlar"}</div></div>`;
       } else if (DB.special_quals[rawQ]) {
         const sq = DB.special_quals[rawQ];
         dictBox.innerHTML = `<div class="alert info"><b>Özel Koşul Kodu ${rawQ}:</b> ${sq.name}${sq.guide_detail ? `<div class="small" style="margin-top:6px">${sq.guide_detail}</div>` : ""}</div>`;
       } else {
-        dictBox.innerHTML = "";
+        const otherEng = isOrta() ? ENGINES.onlisans : ENGINES.orta;
+        if (otherEng && otherEng.db.edu_quals[rawQ]) {
+          const otherLvl = isOrta() ? "Ön Lisans (Tablo-2)" : "Ortaöğretim (Tablo-1)";
+          dictBox.innerHTML = `<div class="alert warn"><b>${rawQ}</b> kodu <b>${otherLvl}</b> düzeyine aittir: ${otherEng.db.edu_quals[rawQ].desc}</div>`;
+        } else {
+          dictBox.innerHTML = "";
+        }
       }
     } else {
       dictBox.innerHTML = "";
@@ -1468,30 +1977,34 @@
 
   // Share, WhatsApp & Telegram integration
   function buildWhatsAppMessage(mode) {
+    const eng = curEng();
+    const DB = eng.db;
+    const bsk = curBasket();
+    const progs = curProgs();
     const fn = (state.full_name || "").trim() || "Belirtilmedi";
-    const sc = state.score !== undefined && state.score !== "" ? state.score : "-";
-    const progTxt = state.programs.length
-      ? state.programs.map(c => `${c} - ${DB.programs[c] || c}`).join(", ")
+    const sc = curScore() !== undefined && curScore() !== "" ? curScore() : "-";
+    const progTxt = progs.length
+      ? progs.map(c => `${c} - ${DB.programs[c] || c}`).join(", ")
       : "Seçilmedi";
 
     const header = [
-      "🎯 *KPSS-2026/2 ÖN LİSANS TERCİH LİSTEM*",
+      `🎯 *KPSS-2026/2 ${isOrta() ? 'ORTAÖĞRETİM (LİSE)' : 'ÖN LİSANS'} TERCİH LİSTEM*`,
       `👤 *Ad Soyad:* ${fn}`,
-      `📊 *KPSSP93 Puanı:* ${sc}`,
-      `🎓 *Bölüm:* ${progTxt}`,
-      `📋 *Tercih Sayısı:* ${state.basket.length} / 30`
+      `📊 *${eng.scoreType} Puanı:* ${sc}`,
+      `${isOrta() ? '🏫 *Alan/Dal:*' : '🎓 *Bölüm:*'} ${progTxt}`,
+      `📋 *Tercih Sayısı:* ${bsk.length} / 30`
     ].join("\n");
 
-    if (state.basket.length === 0) {
+    if (bsk.length === 0) {
       return header + "\n\n_(Henüz sepete tercih eklenmedi.)_";
     }
 
     if (mode === "codes") {
-      return header + "\n\n*— ÖSYM TERCİH KODLARI —*\n" + state.basket.join("\n");
+      return header + "\n\n*— ÖSYM TERCİH KODLARI —*\n" + bsk.join("\n");
     }
 
-    const placeLines = state.basket.map((id, i) => {
-      const p = posById[id];
+    const placeLines = bsk.map((id, i) => {
+      const p = eng.posById[id];
       if (!p) return `*${i + 1}.* ${id}`;
       const loc = p.district && p.district !== "-" ? `${p.city} / ${p.district}` : p.city;
       if (mode === "places") {
@@ -1509,7 +2022,7 @@
       "\n\n*— TERCİH SIRALAMAM —*\n" +
       placeLines +
       "\n\n*— AİS KOPYALAMALIK ÖSYM KODLARI —*\n" +
-      state.basket.join("\n")
+      bsk.join("\n")
     );
   }
 
@@ -1523,7 +2036,7 @@
   }
 
   window.sendToWhatsApp = function (mode) {
-    if (state.basket.length === 0) {
+    if (curBasket().length === 0) {
       switchTab("tab-basket");
       showToast("Önce sepetine en az 1 tercih eklemelisin!");
       return;
@@ -1537,12 +2050,16 @@
 
   window.copyShareLink = function () {
     const url = new URL(window.location.href.split("?")[0]);
+    if (isOrta()) url.searchParams.set("lvl", "orta");
     if (state.full_name) url.searchParams.set("n", state.full_name);
-    if (state.programs.length) url.searchParams.set("p", state.programs.join(","));
+    const progs = curProgs();
+    const bsk = curBasket();
+    if (progs.length) url.searchParams.set("p", progs.join(","));
+    if (isOrta() && state.orta_imam_hatip) url.searchParams.set("ih", "1");
     if (state.gender) url.searchParams.set("g", state.gender);
     url.searchParams.set("y", state.birth_year);
-    url.searchParams.set("s", state.score);
-    if (state.basket.length) url.searchParams.set("b", state.basket.join(","));
+    url.searchParams.set("s", curScore());
+    if (bsk.length) url.searchParams.set("b", bsk.join(","));
     window.copyText(url.toString(), "Paylaşım bağlantısı kopyalandı!");
   };
 
@@ -1555,8 +2072,9 @@
   function syncTelegramMainButton() {
     const tg = window.Telegram && window.Telegram.WebApp;
     if (!tg || !tg.MainButton) return;
-    if (state.basket.length > 0) {
-      tg.MainButton.setText(`Tercih Listemi Sohbete Gönder (${state.basket.length}/30)`);
+    const bsk = curBasket();
+    if (bsk.length > 0) {
+      tg.MainButton.setText(`Tercih Listemi Sohbete Gönder (${bsk.length}/30)`);
       tg.MainButton.show();
     } else {
       tg.MainButton.hide();
@@ -1576,9 +2094,10 @@
       tg.MainButton.onClick(() => {
         tg.sendData(JSON.stringify({
           action: "save_basket",
-          programs: state.programs,
-          score: state.score,
-          basket: state.basket
+          level: state.active_level,
+          programs: curProgs(),
+          score: curScore(),
+          basket: curBasket()
         }));
       });
     } catch (e) {}
@@ -1601,6 +2120,7 @@
 
   // Event Listeners
   document.addEventListener("DOMContentLoaded", () => {
+    initOrtaAlanDalDropdowns();
     loadState();
     if (state.theme === "light") document.body.classList.add("light");
 
@@ -1609,6 +2129,27 @@
       state.theme = document.body.classList.contains("light") ? "light" : "dark";
       saveState();
     });
+
+    const selAlan = document.getElementById("selOrtaAlan");
+    const selDal = document.getElementById("selOrtaDal");
+    if (selAlan && selDal) {
+      selAlan.addEventListener("change", () => {
+        populateOrtaDalSelect(selAlan.value);
+        window.applyOrtaAlanDalSelect();
+      });
+      selDal.addEventListener("change", () => {
+        window.applyOrtaAlanDalSelect();
+      });
+    }
+    const chkIh = document.getElementById("chkImamHatip");
+    if (chkIh) {
+      chkIh.addEventListener("click", () => {
+        state.orta_imam_hatip = !state.orta_imam_hatip;
+        saveState();
+        syncProfileControls();
+        renderAll();
+      });
+    }
 
     const pSearch = document.getElementById("progSearch");
     const pList = document.getElementById("progAcList");
@@ -1658,7 +2199,7 @@
     document.getElementById("wpScore").addEventListener("input", e => {
       const val = parseFloat(e.target.value);
       if (!isNaN(val)) {
-        state.score = val;
+        setCurScore(val);
         document.getElementById("inpScore").value = val;
         saveState();
         renderAll();
@@ -1676,9 +2217,10 @@
         if (id === "inpGender") state.gender = val;
         if (id === "inpBirthYear") state.birth_year = parseInt(val, 10) || 2002;
         if (id === "inpScore") {
-          state.score = parseFloat(val) || 77.0;
+          const sc = parseFloat(val) || 77.0;
+          setCurScore(sc);
           const wpSc = document.getElementById("wpScore");
-          if (wpSc) wpSc.value = state.score;
+          if (wpSc) wpSc.value = sc;
         }
         if (id === "inpOgg") state.ogg = val;
         if (id === "inpIsg") state.isg = val;
@@ -1741,6 +2283,7 @@
       if (e.target.id === "modalBackdrop") closeModal();
     });
 
+    syncLevelUI();
     initExploreTab();
     syncProfileControls();
     renderAll();

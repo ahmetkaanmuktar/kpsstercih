@@ -38,11 +38,16 @@ BROAD_EDU_CODES = {"3163", "3173", "3179", "3003", "3005", "3017", "3047", "3175
 HIGH_VOLUME_EDU_CODES = {"3318", "3319"}
 
 class KPSSEngine:
-    def __init__(self, db_path: Optional[pathlib.Path] = None):
+    def __init__(self, db_path: Optional[pathlib.Path] = None, level: str = "onlisans"):
         if db_path is None:
-            db_path = pathlib.Path(__file__).resolve().parent.parent / "data" / "kpss_2026_2_db.json"
+            fname = "kpss_2026_2_orta_db.json" if level == "orta" else "kpss_2026_2_db.json"
+            db_path = pathlib.Path(__file__).resolve().parent.parent / "data" / fname
         self.db_path = pathlib.Path(db_path)
         self.db: Dict[str, Any] = json.loads(self.db_path.read_text(encoding="utf-8"))
+        meta = self.db.get("meta", {})
+        self.any_edu: str = meta.get("any_edu", "3001")   # 'herhangi bir ön lisans/ortaöğretim' kodu
+        self.level: str = meta.get("level_key", "onlisans")
+        self.score_type: str = meta.get("score_type", "KPSSP93")
         self.programs: Dict[str, str] = self.db["programs"]
         self.edu_quals: Dict[str, Dict[str, Any]] = self.db["edu_quals"]
         self.special_quals: Dict[str, Dict[str, Any]] = self.db["special_quals"]
@@ -50,10 +55,10 @@ class KPSSEngine:
 
         # Pre-index normalized program names & reverse program -> edu_quals map
         self.prog_norm: Dict[str, str] = {k: norm_tr(f"{k} {v}") for k, v in self.programs.items()}
-        self.prog_to_edu: Dict[str, set] = {k: {"3001"} for k in self.programs}
+        self.prog_to_edu: Dict[str, set] = {k: {self.any_edu} for k in self.programs}
         for eq_code, eq in self.edu_quals.items():
             for pc in eq["programs"]:
-                self.prog_to_edu.setdefault(pc, {"3001"}).add(eq_code)
+                self.prog_to_edu.setdefault(pc, {self.any_edu}).add(eq_code)
 
         # Count total quota per edu_code for floor estimation
         self.edu_quota_totals: Dict[str, int] = {}
@@ -89,6 +94,7 @@ class KPSSEngine:
             "military": "",          # "" | "tecilli" | "yapti" | "muaf" | "askerde" | "kacak"
             "is_4b": False,
             "is_kit_recent": False,
+            "imam_hatip": False,     # Ortaöğretim 2049 İmam Hatip Lisesi mezunu kuralı
             "note": "",
         }
 
@@ -117,7 +123,7 @@ class KPSSEngine:
         for code, name in self.programs.items():
             nt = self.prog_norm[code]
             # Boost programs that actually have dedicated positions in this kılavuz
-            own_edu = self.prog_to_edu.get(code, {"3001"}) - {"3001"}
+            own_edu = self.prog_to_edu.get(code, {self.any_edu}) - {self.any_edu}
             active_quota = sum(self.edu_quota_totals.get(e, 0) for e in own_edu)
             pop_boost = min(8.0, active_quota * 0.4)
             if q == nt or code == q:
@@ -138,16 +144,52 @@ class KPSSEngine:
         scored.sort(key=lambda x: (-x[0], x[2]))
         return [(c, n) for _, c, n in scored[:limit]]
 
-    def allowed_edu_codes(self, prog_codes: List[str]) -> set:
-        if not prog_codes:
+    def allowed_edu_codes(self, prog_codes: List[str], imam_hatip: bool = False) -> set:
+        if not prog_codes and not (self.level == "orta" and imam_hatip):
             return set()
         allowed = set()
         for pc in prog_codes:
             if pc == "9006":
-                allowed.add("3001")
+                allowed.add(self.any_edu)
             else:
-                allowed |= self.prog_to_edu.get(pc, {"3001"})
+                allowed |= self.prog_to_edu.get(pc, {self.any_edu})
+                if self.level == "orta" and pc.startswith(("6026-", "6326-", "6327-", "6328-")):
+                    allowed.add("2049")
+        if self.level == "orta" and imam_hatip:
+            allowed.add(self.any_edu)
+            allowed.add("2049")
         return allowed
+
+    @staticmethod
+    def detect_destek_duties(pos: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+        """Detects explicit Destek Personeli (7348 / 6262) sub-duties from edu & spec codes."""
+        edu = set(pos.get("edu") or [])
+        spec = set(pos.get("spec") or [])
+        badges: List[str] = []
+        warns: List[str] = []
+        is_destek = ("7348" in spec) or (pos.get("title") == "DESTEK PERSONELİ")
+
+        if "6262" in spec:
+            badges.append("🧹 Temizlik Görevi")
+            warns.append("6262 (Temizlik Hizmetleri): Ek bir sertifika istenmez; kurumda temizlik görevlisi olarak çalıştırılır.")
+        if is_destek:
+            if any(c in spec for c in ("6506", "6510", "6514", "6516", "6517")):
+                badges.append("🚗 Şoförlük")
+            if "2055" in edu and "2117" in edu:
+                badges.append("🍽️ Garsonluk")
+            elif "2117" in edu or "3222" in edu or "6205" in spec:
+                badges.append("🍳 Aşçılık")
+            if "2009" in edu:
+                badges.append("🌿 Bahçıvanlık")
+            if "2043" in edu:
+                badges.append("🏥 Hastabakıcılık")
+                warns.append("7348 + 2043: Hastanede hastabakıcılık (hasta taşıma ve öz bakım destek) görevi yürütülür.")
+            if "2049" in edu:
+                badges.append("⚰️ Gassallık")
+                warns.append("7348 + 2049: Hastanede cenaze yıkama ve kefenleme (gassallık) görevi yürütülür.")
+            if "2111" in edu or "3233" in edu or "6251" in spec or "6297" in spec:
+                badges.append("🔥 Kalorifercilik")
+        return badges, warns
 
     def has_license_for(self, req_code: str, user_licenses: List[str]) -> bool:
         sq = self.special_quals.get(req_code, {})
@@ -166,11 +208,12 @@ class KPSSEngine:
           - 'ineligible': Wrong diploma, wrong gender, or age disqualified.
         """
         progs = profile.get("programs") or []
-        allowed_edu = self.allowed_edu_codes(progs)
+        imam_hatip = bool(profile.get("imam_hatip"))
+        allowed_edu = self.allowed_edu_codes(progs, imam_hatip=imam_hatip)
 
         # 1. Education check (if position has edu codes, at least ONE must be in allowed_edu)
         if pos["edu"]:
-            if not progs:
+            if not progs and not (self.level == "orta" and imam_hatip):
                 edu_ok = True
             else:
                 edu_ok = any(e in allowed_edu for e in pos["edu"])
@@ -184,9 +227,11 @@ class KPSSEngine:
         birth_year, birth_iso = self.parse_birth_iso(profile)
         ulic = profile.get("licenses") or []
         ogg = profile.get("ogg", "none")
-        has_6225 = bool(profile.get("cert_6225")) or any(p in COMPUTER_PROG_CODES for p in progs)
-        has_6205 = bool(profile.get("cert_6205")) or ("3222" in allowed_edu)
-        has_kal = bool(profile.get("cert_kalorifer")) or ("3233" in allowed_edu)
+        has_6225 = bool(profile.get("cert_6225")) or any(
+            (p in COMPUTER_PROG_CODES) or p.startswith(("6006-", "6102-")) for p in progs
+        )
+        has_6205 = bool(profile.get("cert_6205")) or ("3222" in allowed_edu) or ("2117" in allowed_edu)
+        has_kal = bool(profile.get("cert_kalorifer")) or ("3233" in allowed_edu) or ("2111" in allowed_edu)
         isg = profile.get("isg", "none")
         yds_en = profile.get("yds_en", "none")
         extra_certs = set(profile.get("extra_certs") or [])
@@ -304,7 +349,13 @@ class KPSSEngine:
                 badges.append(f"Boy ≥ {meta['min_height_cm']}cm")
                 warnings.append(f"{sc}: En az 1,70 m boy ve tam teşekküllü Sağlık Kurulu Raporu şartı vardır.")
             if sc == "7348":
-                warnings.append("7348 (Destek Personeli): Kurumda dağıtım, taşıma, karşılama, temizlik ve basit bakım hizmetlerinde görevlendirilir.")
+                warnings.append("7348 (Destek Personeli): Kurumun Başvurma Özel Şartları bölümündeki görev tanımını (temizlik, şoförlük, garsonluk, aşçılık, bahçıvanlık, gassallık, hastabakıcılık, kalorifercilik) kontrol edin.")
+
+        duty_badges, duty_warns = self.detect_destek_duties(pos)
+        for db in duty_badges:
+            if db not in badges:
+                badges.append(db)
+        warnings.extend(duty_warns)
 
         # Employment status warnings
         if pos["type"] == "KİT SÖZLEŞMELİ PERSONEL":
@@ -347,7 +398,19 @@ class KPSSEngine:
         edu = pos["edu"]
         spec = set(pos["spec"])
 
-        if "3001" in edu:
+        if self.level == "orta":
+            # Ortaöğretim (Tablo-1): geçmiş taban verisi eklenmedi, kaba kontenjan/şehir/statü tahmini
+            if self.any_edu in edu:
+                if pos["title"] in ("DESTEK PERSONELİ", "HİZMETLİ", "GARSON"):
+                    base = 79.0
+                elif pos["title"] == "ŞOFÖR":
+                    base = 76.5
+                else:
+                    base = 81.0
+            else:
+                tot_q = sum(self.edu_quota_totals.get(e, 1) for e in edu)
+                base = 77.5 if tot_q >= 30 else (79.0 if tot_q >= 10 else 80.5)
+        elif self.any_edu in edu:
             if "6551" in spec:
                 base = 73.8
             elif any(c in spec for c in ("6510", "6514", "6516", "6517")):
@@ -392,6 +455,8 @@ class KPSSEngine:
             base -= 1.4
         elif q >= 2:
             base -= 0.6
+        if self.level == "orta" and q >= 20:
+            base -= 1.5
 
         # Hard conditions modifier
         if "7376" in spec: # Yer altı maden
@@ -427,7 +492,7 @@ class KPSSEngine:
         else:
             desirability += 15
 
-        if "3001" not in edu:
+        if self.any_edu not in edu:
             desirability += 18  # Own profession bonus!
         if pos["title"] in ("DESTEK PERSONELİ", "HİZMETLİ"):
             desirability -= 12

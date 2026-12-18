@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
-  <title>KPSS 2026/2 Ön Lisans Tercih Robotu &amp; Puan Yanma Kalkanı</title>
-  <meta name="description" content="KPSS-2026/2 resmi tercih kılavuzundaki 873 ön lisans bölümü, 656 kadro ve 1.030 kontenjan için akıllı uygunluk, strateji sıralaması, WhatsApp ve Telegram destekli açık kaynak tercih robotu.">
-  <meta property="og:title" content="KPSS-2026/2 Ön Lisans Akıllı Tercih Robotu">
-  <meta property="og:description" content="873 Bölüm · 656 Kadro · Puan Yanma Kalkanı · Strateji Sıralaması · WhatsApp & Telegram Entegrasyonu">
+  <title>KPSS 2026/2 Ön Lisans &amp; Ortaöğretim Tercih Robotu · Puan Yanma Kalkanı</title>
+  <meta name="description" content="KPSS-2026/2 resmi tercih kılavuzundaki Ön Lisans (Tablo-2, 656 kadro, 1.030 kontenjan) ve Ortaöğretim/Lise (Tablo-1, 184 kadro, 568 kontenjan) için Alan/Dal eşleştirmeli akıllı tercih robotu.">
+  <meta property="og:title" content="KPSS-2026/2 Ön Lisans &amp; Ortaöğretim Akıllı Tercih Robotu">
+  <meta property="og:description" content="Ön Lisans (873 Bölüm · 656 Kadro) + Ortaöğretim (126 Alan/671 Dal · 184 Kadro) · Puan Yanma Kalkanı · WhatsApp &amp; Telegram">
   <meta property="og:type" content="website">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%234f86ff'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='Arial' font-weight='900' font-size='24'>26/2</text></svg>">
   <link rel="stylesheet" href="styles.css">
@@ -21,9 +21,9 @@
       <div>
         <div class="brand-title">
           KPSS-2026/2 Robotu
-          <span class="version-badge">Ön Lisans v3.1</span>
+          <span class="version-badge" id="brandLevelBadge">Ön Lisans · Tablo-2</span>
         </div>
-        <div class="brand-sub">873 Bölüm · 656 Kadro · 1.030 Kontenjan · Resmi Kılavuz Doğrulamalı</div>
+        <div class="brand-sub" id="brandSubText">873 Bölüm · 656 Kadro · 1.030 Kontenjan · Resmi Kılavuz Doğrulamalı</div>
       </div>
     </div>
     <div class="top-actions">
@@ -32,6 +32,19 @@
       <a class="btn tg sm" href="https://t.me/kpssonlisans_bot" target="_blank" rel="noopener" title="Telegram Botu">🤖 <span class="hide-mob-text">Telegram</span></a>
       <button class="btn sec sm" onclick="copyShareLink()" title="Profil Linkini Kopyala">🔗 <span class="hide-mob-text">Paylaş</span></button>
       <button class="btn sec sm" id="themeBtn" title="Açık / Koyu Tema">🌗</button>
+    </div>
+  </div>
+  <!-- ÖĞRENİM DÜZEYİ SEKME ÇUBUĞU (ÖN LİSANS vs ORTAÖĞRETİM) -->
+  <div class="level-bar-wrap no-print">
+    <div class="level-bar">
+      <button type="button" class="lvl-btn active" id="lvlBtnOnlisans" onclick="switchLevel('onlisans')">
+        <span>🎓 Ön Lisans (KPSSP93)</span>
+        <span class="lvl-sub">Tablo-2 · 656 Kadro · 1.030 Kişi</span>
+      </button>
+      <button type="button" class="lvl-btn orta-mode" id="lvlBtnOrta" onclick="switchLevel('orta')">
+        <span>🏫 Ortaöğretim / Lise (KPSSP94)</span>
+        <span class="lvl-sub">Tablo-1 · 184 Kadro · 568 Kişi</span>
+      </button>
     </div>
   </div>
   <nav class="navtabs">
@@ -60,13 +73,17 @@
 
     <div class="hero-strip no-print">
       <div>
-        <h1>🎓 Bölümünü Seç, Sıfır Riskle Tercih Listeni Oluştur</h1>
-        <p>Ehliyet eşdeğerlikleri, 6225 ders muafiyeti, yaş/cinsiyet sınırları ve B grubu puan yanma kuralları otomatik denetlenir.</p>
+        <h1 id="heroTitle">🎓 Bölümünü Seç, Sıfır Riskle Tercih Listeni Oluştur</h1>
+        <p id="heroDesc">Ehliyet eşdeğerlikleri, 6225 ders muafiyeti, yaş/cinsiyet sınırları ve B grubu puan yanma kuralları otomatik denetlenir.</p>
       </div>
       <div class="hero-btns">
         <button class="btn purp sm" onclick="openAisModal()">⚡ AİS Metniyle Doldur</button>
         <button class="btn sec sm" onclick="switchTab('tab-explore')">📊 İl &amp; Kurum Grafikleri</button>
       </div>
+    </div>
+
+    <div class="alert info no-print" id="ortaDegreeAlert" style="display:none">
+      <b>🏫 Ortaöğretim (KPSSP94) Tercih Kuralı (Kılavuz Madde 2.2):</b> Sınava başvuru tarihi itibarıyla Ön Lisans (<code>≤ 10.08.2026</code>) veya Lisans (<code>≤ 13.07.2026</code>) mezunu olanlar Ortaöğretim kadrolarına başvuramaz. Anadolu, Fen, Düz ve Açık Öğretim Lisesi mezunları sol panelden <b>9008 - ALANI YOK</b> seçerek tüm <b>2001</b> kadrolarını listeleyebilir; meslek lisesi mezunları ise kendi <b>Alan ve Dalını</b> seçmelidir.
     </div>
 
     <div class="layout">
@@ -94,24 +111,30 @@
         </div>
 
         <div class="field">
-          <label>Mezun Olduğun Ön Lisans Bölümü (873 Bölüm)</label>
+          <label id="lblProgField">Mezun Olduğun Ön Lisans Bölümü (873 Bölüm)</label>
+
+          <!-- ORTAÖĞRETİM 2 AŞAMALI ALAN -> DAL SEÇİCİSİ -->
+          <div class="orta-alandal-box" id="ortaAlanDalBox" style="display:none">
+            <div style="font-size:11.5px;font-weight:800;color:var(--ok);margin-bottom:6px">🏫 Lise Alan &amp; Dal Seçici (e-Okul Koduna Göre)</div>
+            <div style="margin-bottom:7px">
+              <select id="selOrtaAlan" title="Lise Alanı Seç"></select>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <select id="selOrtaDal" title="Lise Dalı Seç" style="flex:1"></select>
+              <button type="button" class="btn ok sm" onclick="applyOrtaAlanDalSelect()" style="flex-shrink:0">Seç</button>
+            </div>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip" id="chkImamHatip" title="Ortaöğretim Nitelik Kodları s.4 Dipnotu: Tüm İmam Hatip Lisesi / Anadolu İmam Hatip Lisesi mezunları (Fen ve Sosyal Bilimler programı dahil) 2049 nitelik kodlu kadrolara başvurabilir.">🕌 İmam Hatip Lisesi Mezunuyum (2049)</span>
+            </div>
+          </div>
+
           <div class="ac-wrap">
             <input type="text" id="progSearch" placeholder="Bölüm adı veya kodu yaz (ör: Bilgisayar, Tapu, 1121)..." autocomplete="off">
             <div class="ac-list" id="progAcList"></div>
           </div>
           <div class="selected-progs" id="selectedProgs"></div>
-          <div class="small" style="margin-top:6px">Çift diploman varsa ikinciyi de ekleyebilirsin. Hızlı örnekler:</div>
-          <div class="quick-presets">
-            <button class="preset-btn" onclick="setPresetProg('1121')">Bilgisayar Prog.</button>
-            <button class="preset-btn" onclick="setPresetProg('8567')">Tapu Kadastro</button>
-            <button class="preset-btn" onclick="setPresetProg('1188')">Harita Kadastro</button>
-            <button class="preset-btn" onclick="setPresetProg('1249')">Muhasebe</button>
-            <button class="preset-btn" onclick="setPresetProg('1130')">Büro Yönetimi</button>
-            <button class="preset-btn" onclick="setPresetProg('1102')">Adalet</button>
-            <button class="preset-btn" onclick="setPresetProg('9082')">Paramedik</button>
-            <button class="preset-btn" onclick="setPresetProg('1152')">Elektrik</button>
-            <button class="preset-btn" onclick="setPresetProg('1232')">Makine</button>
-          </div>
+          <div class="small" style="margin-top:6px" id="presetHintText">Çift diploman varsa ikinciyi de ekleyebilirsin. Hızlı örnekler:</div>
+          <div class="quick-presets" id="quickPresetsBox"></div>
         </div>
 
         <div class="row3 field">
@@ -128,7 +151,7 @@
             <input type="number" id="inpBirthYear" min="1960" max="2010" value="2004">
           </div>
           <div>
-            <label>KPSSP93 Puanı</label>
+            <label id="lblScoreField">KPSSP93 Puanı</label>
             <input type="number" id="inpScore" min="50" max="100" step="0.01" value="76.98">
           </div>
         </div>
@@ -231,9 +254,9 @@
             <option value="SÖZLEŞMELİ PERSONEL">4/B Sözleşmeli</option>
           </select>
           <select id="fltScope">
-            <option value="">Alan + 3001 Tümü</option>
-            <option value="own">Sadece Kendi Bölümüm</option>
-            <option value="3001">Sadece 3001 (Genel)</option>
+            <option value="" id="optScopeAll">Alan + 3001 Tümü</option>
+            <option value="own" id="optScopeOwn">Sadece Kendi Bölümüm</option>
+            <option value="any" id="optScopeAny">Sadece 3001 (Genel)</option>
             <option value="nostay">Tayin Yasağı Olmayan</option>
             <option value="noshift">Vardiyasız Kadrolar</option>
           </select>
@@ -314,7 +337,7 @@
             <input type="text" id="wpFullName" placeholder="Adın Soyadın (Ör: Ahmet Kaan Muktar)">
           </div>
           <div>
-            <label class="small" style="font-weight:700;display:block;margin-bottom:4px">📊 KPSSP93 Puanın</label>
+            <label class="small" id="lblWpScore" style="font-weight:700;display:block;margin-bottom:4px">📊 KPSSP93 Puanın</label>
             <input type="number" id="wpScore" min="50" max="100" step="0.01" placeholder="Ör: 76.98">
           </div>
           <div>
@@ -437,12 +460,12 @@
 
     <div class="charts-grid">
       <div class="panel">
-        <h3 style="margin:0 0 4px;font-size:15.5px">📍 En Çok Ön Lisans Alımı Yapan 12 İl</h3>
+        <h3 style="margin:0 0 4px;font-size:15.5px" id="hdrTopCities">📍 En Çok Ön Lisans Alımı Yapan 12 İl</h3>
         <div class="small" style="margin-bottom:12px">İle dokunarak aşağıdaki tabloda o ilin kadrolarını filtreleyebilirsin:</div>
         <div id="chartTopCities"></div>
       </div>
       <div class="panel">
-        <h3 style="margin:0 0 4px;font-size:15.5px">🏛️ En Çok Ön Lisans Alımı Yapan 12 Kurum</h3>
+        <h3 style="margin:0 0 4px;font-size:15.5px" id="hdrTopInsts">🏛️ En Çok Ön Lisans Alımı Yapan 12 Kurum</h3>
         <div class="small" style="margin-bottom:12px">Kuruma dokunarak o kurumun açtığı kadroları inceleyebilirsin:</div>
         <div id="chartTopInsts"></div>
       </div>
@@ -450,7 +473,7 @@
 
     <div class="panel" style="margin-bottom:18px">
       <h3 style="margin:0 0 6px;font-size:16px">🔍 Tüm Kılavuzda Kadro veya 4 Haneli Nitelik Kodu Ara</h3>
-      <div class="small" style="margin-bottom:10px">Herhangi bir 4 haneli nitelik kodunu (ör: <code>3249</code>, <code>3318</code>, <code>6225</code>, <code>7368</code>) veya 9 haneli ÖSYM kodunu yazabilirsin.</div>
+      <div class="small" id="expHintText" style="margin-bottom:10px">Herhangi bir 4 haneli nitelik kodunu (ör: <code>3249</code>, <code>2001</code>, <code>6225</code>, <code>7348</code>) veya 9 haneli ÖSYM kodunu yazabilirsin.</div>
       <div class="row2" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
         <input type="text" id="expQuery" placeholder="ÖSYM kodu, nitelik kodu (3249), kurum veya ünvan..." oninput="renderExploreSearch()">
         <select id="expCity" onchange="renderExploreSearch()"></select>
@@ -476,7 +499,7 @@
     </div>
 
     <div class="panel">
-      <h3 style="margin:0 0 8px;font-size:16px">🏆 KPSS-2026/2 En Çok Kontenjan Ayrılan Bölümler</h3>
+      <h3 style="margin:0 0 8px;font-size:16px" id="hdrLeaderboard">🏆 KPSS-2026/2 En Çok Kontenjan Ayrılan Bölümler</h3>
       <div class="table-wrap">
         <table>
           <thead>
@@ -500,11 +523,11 @@
     <div class="doc-grid">
       <div class="panel">
         <h3 style="margin-top:0">1. B Grubu Puan Yanma Kuralı</h3>
-        <p class="small">Bu kılavuzdaki tüm kadrolar (Memur, 4/B Sözleşmeli, KİT Sözleşmeli) <b>B grubudur</b>. Merkezi yerleştirme sonucunda herhangi bir kadroya yerleşirsen — evrak teslim etmesen veya göreve başlamasan bile — <b>2026-KPSS Ön Lisans (KPSSP93) puanınla bir daha merkezi tercih yapamazsın.</b></p>
+        <p class="small">Bu kılavuzdaki tüm kadrolar (Memur, 4/B Sözleşmeli, KİT Sözleşmeli) <b>B grubudur</b>. Merkezi yerleştirme sonucunda herhangi bir kadroya yerleşirsen — evrak teslim etmesen veya göreve başlamasan bile — <b>ilgili 2026-KPSS puanınla (Ön Lisans KPSSP93 / Ortaöğretim KPSSP94) bir daha merkezi tercih yapamazsın.</b></p>
       </div>
       <div class="panel">
-        <h3 style="margin-top:0">2. 6225 Bilgisayar Sertifikası Muafiyeti</h3>
-        <p class="small"><b>Kılavuz Madde 3.8 &amp; 3.9:</b> Örgün eğitimin sırasında zorunlu, ortak veya seçmeli <b>bilgisayar dersi</b> aldıysan ve bunu transkriptle resmi olarak belgeliyorsan, kursa gitmeden <code>6225: MEB Onaylı Bilgisayar İşletmeni Sertifikası</code> şartını sağlamış sayılırsın!</p>
+        <h3 style="margin-top:0">2. 6225 Bilgisayar &amp; Meslek Lisesi Muafiyetleri</h3>
+        <p class="small"><b>Kılavuz Madde 3.5, 3.8 &amp; 3.9:</b> Örgün eğitimin sırasında zorunlu veya seçmeli <b>bilgisayar dersi</b> aldıysan ve bunu transkript/karnenle belgeliyorsan <code>6225</code> sertifikasından muafsın. Ayrıca Ortaöğretimde <code>2117</code> (Yiyecek İçecek) mezunları <code>6205</code> Aşçılık sertifikasından, <code>2111</code> (Tesisat) mezunları <code>6251/6297</code> Kalorifer sertifikasından muaftır.</p>
       </div>
       <div class="panel">
         <h3 style="margin-top:0">3. KİT 3 Yıl Bekleme Kuralı</h3>
@@ -515,8 +538,8 @@
         <p class="small"><b>Kılavuz Sayfa 16:</b> Halihazırda kamu kurumlarında 4/B sözleşmeli personel olarak çalışanlar aynı ünvanlı sözleşmeli pozisyonlara atanamazlar. Sözleşmesini tek taraflı feshedenler ise <b>1 yıllık bekleme süresini</b> doldurmadan tekrar 4/B sözleşmeli olamazlar (Kadrolu Memur ve KİT pozisyonlarına ise geçebilirler).</p>
       </div>
       <div class="panel">
-        <h3 style="margin-top:0">5. Mezuniyet &amp; YÖKSİS Kontrolü</h3>
-        <p class="small">Tercihini ÖSYM'ye gönderdiğin gün itibarıyla mezun olman ve <a href="https://ais.osym.gov.tr" target="_blank" rel="noopener" style="color:var(--ac)">ais.osym.gov.tr</a> sisteminde YÖKSİS mezuniyet alanının doğru görünmesi şarttır. Alansız ön lisans (lisans yarıda bırakma) mezunları yalnızca <code>9006</code> koduyla <code>3001</code> kadrolarını seçebilir.</p>
+        <h3 style="margin-top:0">5. YÖKSİS / e-Okul Alan-Dal &amp; Üst Öğrenim Kuralı</h3>
+        <p class="small">Tercih gününde mezun olman ve <a href="https://ais.osym.gov.tr" target="_blank" rel="noopener" style="color:var(--ac)">ais.osym.gov.tr</a> ekranında Ön Lisans için <b>YÖKSİS</b>, Ortaöğretim için <b>e-Okul Alan/Dal</b> bilginin doğru görünmesi şarttır. Ortaöğretim nitelik tablosunda belirli bir <b>Dal</b> yazıyorsa yalnızca o daldan mezun olanlar başvurabilir. KPSS başvuru tarihinde üst öğrenimden mezun olanlar alt öğrenimden (KPSSP94) tercih yapamaz.</p>
       </div>
       <div class="panel">
         <h3 style="margin-top:0">6. Askerlik &amp; Yaş Sınırları</h3>
@@ -527,7 +550,7 @@
 
   <footer class="footer no-print">
     <div>
-      <b>KPSS-2026/2 Ön Lisans Akıllı Tercih Robotu</b> · Resmi ÖSYM Tablo-2 ve Kılavuz Verileriyle Hazırlanmıştır.
+      <b id="footerTitleText">KPSS-2026/2 Ön Lisans &amp; Ortaöğretim Akıllı Tercih Robotu</b> · Resmi ÖSYM Tablo-1, Tablo-2 ve Kılavuz Verileriyle Hazırlanmıştır.
       <div class="small">Tahmini taban puan bantları geçmiş KPSS dönemlerine dayalı rehber niteliğindedir; kesin yerleştirme ÖSYM tarafından yapılır.</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center">
@@ -556,6 +579,7 @@
 <div class="toast" id="toast">Kopyalandı</div>
 
 <script src="data.js"></script>
+<script src="data_orta.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
