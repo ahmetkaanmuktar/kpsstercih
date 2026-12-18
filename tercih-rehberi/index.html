@@ -2,25 +2,30 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
-  <title>KPSS 2026/2 Ön Lisans &amp; Ortaöğretim Tercih Robotu · Puan Yanma Kalkanı</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover">
+  <meta name="theme-color" content="#0a3875">
+  <title>KPSS 2026/2 Ön Lisans &amp; Ortaöğretim Tercih Robotu · ÖSYM Kılavuz Uyumlu</title>
   <meta name="description" content="KPSS-2026/2 resmi tercih kılavuzundaki Ön Lisans (Tablo-2, 656 kadro, 1.030 kontenjan) ve Ortaöğretim/Lise (Tablo-1, 184 kadro, 568 kontenjan) için Alan/Dal eşleştirmeli akıllı tercih robotu.">
   <meta property="og:title" content="KPSS-2026/2 Ön Lisans &amp; Ortaöğretim Akıllı Tercih Robotu">
   <meta property="og:description" content="Ön Lisans (873 Bölüm · 656 Kadro) + Ortaöğretim (126 Alan/671 Dal · 184 Kadro) · Puan Yanma Kalkanı · WhatsApp &amp; Telegram">
   <meta property="og:type" content="website">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%234f86ff'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='Arial' font-weight='900' font-size='24'>26/2</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230a3875'/><rect y='0' width='64' height='8' fill='%23c8102e'/><text x='50%25' y='58%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='Arial' font-weight='900' font-size='22'>26/2</text></svg>">
   <link rel="stylesheet" href="styles.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
 
 <header class="topbar">
+  <div class="osym-top-stripe"></div>
   <div class="topbar-inner">
     <div class="brand">
-      <div class="brand-logo">26/2</div>
-      <div>
+      <div class="brand-logo">
+        <span class="logo-top">KPSS</span>
+        <span class="logo-bot">26/2</span>
+      </div>
+      <div class="brand-text">
         <div class="brand-title">
-          KPSS-2026/2 Robotu
+          <span>KPSS-2026/2 Tercih Robotu</span>
           <span class="version-badge" id="brandLevelBadge">Ön Lisans · Tablo-2</span>
         </div>
         <div class="brand-sub" id="brandSubText">873 Bölüm · 656 Kadro · 1.030 Kontenjan · Resmi Kılavuz Doğrulamalı</div>
@@ -28,31 +33,20 @@
     </div>
     <div class="top-actions">
       <span class="deadline-pill" id="deadlinePill">⏳ 24 Aralık 23:59</span>
-      <button class="btn wp sm" onclick="sendToWhatsApp('full')" title="WhatsApp'a Mesaj At">💬 <span class="hide-mob-text">WhatsApp</span></button>
-      <a class="btn tg sm" href="https://t.me/kpssonlisans_bot" target="_blank" rel="noopener" title="Telegram Botu">🤖 <span class="hide-mob-text">Telegram</span></a>
-      <button class="btn sec sm" onclick="copyShareLink()" title="Profil Linkini Kopyala">🔗 <span class="hide-mob-text">Paylaş</span></button>
-      <button class="btn sec sm" id="themeBtn" title="Açık / Koyu Tema">🌗</button>
+      <button class="btn hdr-btn wp-hdr sm" onclick="sendToWhatsApp('full')" title="WhatsApp Tercih Kartı Gönder">💬 <span class="hide-mob-text">WhatsApp</span></button>
+      <a class="btn hdr-btn sm" href="https://t.me/kpssonlisans_bot" target="_blank" rel="noopener" title="Telegram Tercih Botu">🤖 <span class="hide-mob-text">Telegram</span></a>
+      <button class="btn hdr-btn sm" onclick="copyShareLink()" title="Profil Linkini Kopyala">🔗 <span class="hide-mob-text">Paylaş</span></button>
+      <button class="btn hdr-btn sm" id="themeBtn" title="Açık / Koyu Tema Değiştir">🌙</button>
     </div>
   </div>
-  <!-- ÖĞRENİM DÜZEYİ SEKME ÇUBUĞU (ÖN LİSANS vs ORTAÖĞRETİM) -->
-  <div class="level-bar-wrap no-print">
-    <div class="level-bar">
-      <button type="button" class="lvl-btn active" id="lvlBtnOnlisans" onclick="switchLevel('onlisans')">
-        <span>🎓 Ön Lisans (KPSSP93)</span>
-        <span class="lvl-sub">Tablo-2 · 656 Kadro · 1.030 Kişi</span>
-      </button>
-      <button type="button" class="lvl-btn orta-mode" id="lvlBtnOrta" onclick="switchLevel('orta')">
-        <span>🏫 Ortaöğretim / Lise (KPSSP94)</span>
-        <span class="lvl-sub">Tablo-1 · 184 Kadro · 568 Kişi</span>
-      </button>
-    </div>
-  </div>
-  <nav class="navtabs">
+
+  <!-- MASAÜSTÜ SEKME ÇUBUĞU (Mobilde alt uygulama menüsü kullanılır) -->
+  <nav class="navtabs desktop-navtabs">
     <button class="navtab active" data-tab="tab-eligible" onclick="switchTab('tab-eligible')">
       🎯 Uygun Kadrolar <span class="pill-count ok" id="cntEligible">0</span>
     </button>
     <button class="navtab" data-tab="tab-basket" onclick="switchTab('tab-basket')">
-      📋 Sepetim <span class="pill-count" id="cntBasket">0/30</span>
+      📋 Tercih Sepetim <span class="pill-count" id="cntBasket">0/30</span>
     </button>
     <button class="navtab" data-tab="tab-unlock" onclick="switchTab('tab-unlock')">
       🔑 Belge Fırsatı <span class="pill-count warn" id="cntUnlock">0</span>
@@ -61,10 +55,24 @@
       📊 İstatistik &amp; Kılavuz
     </button>
     <button class="navtab" data-tab="tab-rules" onclick="switchTab('tab-rules')">
-      🛡️ Kurallar
+      🛡️ Kılavuz Kuralları
     </button>
   </nav>
 </header>
+
+<!-- ÖĞRENİM DÜZEYİ SEÇİCİ (ÖN LİSANS vs ORTAÖĞRETİM) -->
+<div class="level-bar-wrap no-print">
+  <div class="level-bar">
+    <button type="button" class="lvl-btn active" id="lvlBtnOnlisans" onclick="switchLevel('onlisans')">
+      <span class="lvl-main">🎓 Ön Lisans <small>(KPSSP93)</small></span>
+      <span class="lvl-sub">Tablo-2 · 656 Kadro · 1.030 Kişi</span>
+    </button>
+    <button type="button" class="lvl-btn orta-mode" id="lvlBtnOrta" onclick="switchLevel('orta')">
+      <span class="lvl-main">🏫 Ortaöğretim / Lise <small>(KPSSP94)</small></span>
+      <span class="lvl-sub">Tablo-1 · 184 Kadro · 568 Kişi</span>
+    </button>
+  </div>
+</div>
 
 <main class="container">
 
@@ -77,36 +85,41 @@
         <p id="heroDesc">Ehliyet eşdeğerlikleri, 6225 ders muafiyeti, yaş/cinsiyet sınırları ve B grubu puan yanma kuralları otomatik denetlenir.</p>
       </div>
       <div class="hero-btns">
-        <button class="btn purp sm" onclick="openAisModal()">⚡ AİS Metniyle Doldur</button>
+        <button class="btn osym-red-btn sm" onclick="openAisModal()">⚡ AİS Metniyle Doldur</button>
         <button class="btn sec sm" onclick="switchTab('tab-explore')">📊 İl &amp; Kurum Grafikleri</button>
       </div>
     </div>
 
-    <div class="alert info no-print" id="ortaDegreeAlert" style="display:none">
-      <b>🏫 Ortaöğretim (KPSSP94) Tercih Kuralı (Kılavuz Madde 2.2):</b> Sınava başvuru tarihi itibarıyla Ön Lisans (<code>≤ 10.08.2026</code>) veya Lisans (<code>≤ 13.07.2026</code>) mezunu olanlar Ortaöğretim kadrolarına başvuramaz. Anadolu, Fen, Düz ve Açık Öğretim Lisesi mezunları sol panelden <b>9008 - ALANI YOK</b> seçerek tüm <b>2001</b> kadrolarını listeleyebilir; meslek lisesi mezunları ise kendi <b>Alan ve Dalını</b> seçmelidir.
-    </div>
+    <details class="osym-notice no-print" id="ortaDegreeAlert" style="display:none">
+      <summary>🏫 <b>Ortaöğretim (KPSSP94) Üst Öğrenim &amp; Alan/Dal Kuralı</b> <span class="notice-hint">(Detay için dokun)</span></summary>
+      <div class="notice-body">
+        <b>Kılavuz Madde 2.2:</b> Sınava başvuru tarihi itibarıyla Ön Lisans (<code>≤ 10.08.2026</code>) veya Lisans (<code>≤ 13.07.2026</code>) mezunu olanlar Ortaöğretim kadrolarına başvuramaz. Anadolu, Fen, Düz ve Açık Öğretim Lisesi mezunları profilinden <b>9008 - ALANI YOK</b> seçerek tüm <b>2001</b> kadrolarını listeleyebilir; meslek lisesi mezunları ise kendi <b>Alan ve Dalını</b> seçmelidir.
+      </div>
+    </details>
 
     <div class="layout">
-      <!-- MOBİL ÖZET PROFİL KARTI (TELEFONDA YER KAPLAMAMASI İÇİN AÇILIR/KAPANIR) -->
-      <div class="mob-profile-summary no-print" onclick="toggleMobileProfile()">
-        <div class="mob-prof-info">
-          <div class="mob-prof-title" id="mobProfTitle">👤 Bölüm Seçilmedi</div>
-          <div class="mob-prof-sub" id="mobProfSub">Puan: 76.98 · Düzenlemek için dokun</div>
+      <!-- MOBİL ADAY BİLGİ KARTI (KOMPAKT & NET) -->
+      <div class="mob-profile-summary no-print">
+        <div class="mob-prof-info" onclick="toggleMobileProfile()">
+          <div class="mob-prof-kicker">ADAY PROFİLİ (DÜZENLEMEK İÇİN DOKUN)</div>
+          <div class="mob-prof-title" id="mobProfTitle">🎓 Bölüm Seçilmedi</div>
+          <div class="mob-prof-sub" id="mobProfSub">KPSSP93: 76.98 · Erkek · B Ehliyet</div>
         </div>
-        <button class="btn sm" type="button" id="mobProfBtn">✏️ Profil Düzenle</button>
+        <div class="mob-prof-actions">
+          <button class="btn sm" type="button" id="mobProfBtn" onclick="toggleMobileProfile()">✏️ Düzenle</button>
+          <button class="btn sec sm" type="button" onclick="openAisModal()" title="ÖSYM AİS Metni Yapıştır">⚡ AİS</button>
+        </div>
       </div>
 
       <!-- SOL PROFİL SİHİRBAZI -->
       <aside class="panel sticky-aside" id="profileAside">
         <div class="panel-title">
-          <span>👤 Kişisel Profil Sihirbazı</span>
-          <div style="display:flex;gap:6px">
-            <button class="btn sec sm" onclick="openAisModal()" title="ÖSYM AİS sayfasından yapıştır">⚡ AİS Yapıştır</button>
-          </div>
+          <span>👤 Aday Bilgileri &amp; Mezuniyet</span>
+          <button class="btn sec sm" onclick="openAisModal()" title="ÖSYM AİS sayfasından yapıştır">⚡ AİS Yapıştır</button>
         </div>
 
         <div class="field">
-          <label>Adın Soyadın (WhatsApp &amp; Çıktı Kartı İçin)</label>
+          <label>Ad Soyad (WhatsApp &amp; Çıktı Kartı İçin)</label>
           <input type="text" id="inpFullName" placeholder="Ör: Ahmet Kaan Muktar" autocomplete="name">
         </div>
 
@@ -115,13 +128,13 @@
 
           <!-- ORTAÖĞRETİM 2 AŞAMALI ALAN -> DAL SEÇİCİSİ -->
           <div class="orta-alandal-box" id="ortaAlanDalBox" style="display:none">
-            <div style="font-size:11.5px;font-weight:800;color:var(--ok);margin-bottom:6px">🏫 Lise Alan &amp; Dal Seçici (e-Okul Koduna Göre)</div>
+            <div class="alandal-hdr">🏫 e-Okul Lise Alan &amp; Dal Seçici</div>
             <div style="margin-bottom:7px">
               <select id="selOrtaAlan" title="Lise Alanı Seç"></select>
             </div>
             <div style="display:flex;gap:6px;align-items:center">
               <select id="selOrtaDal" title="Lise Dalı Seç" style="flex:1"></select>
-              <button type="button" class="btn ok sm" onclick="applyOrtaAlanDalSelect()" style="flex-shrink:0">Seç</button>
+              <button type="button" class="btn ok sm" onclick="applyOrtaAlanDalSelect()" style="flex-shrink:0">Uygula</button>
             </div>
             <div class="chips" style="margin-top:8px">
               <span class="chip" id="chkImamHatip" title="Ortaöğretim Nitelik Kodları s.4 Dipnotu: Tüm İmam Hatip Lisesi / Anadolu İmam Hatip Lisesi mezunları (Fen ve Sosyal Bilimler programı dahil) 2049 nitelik kodlu kadrolara başvurabilir.">🕌 İmam Hatip Lisesi Mezunuyum (2049)</span>
@@ -133,7 +146,7 @@
             <div class="ac-list" id="progAcList"></div>
           </div>
           <div class="selected-progs" id="selectedProgs"></div>
-          <div class="small" style="margin-top:6px" id="presetHintText">Çift diploman varsa ikinciyi de ekleyebilirsin. Hızlı örnekler:</div>
+          <div class="small" style="margin-top:6px" id="presetHintText">Hızlı seçim örnekleri:</div>
           <div class="quick-presets" id="quickPresetsBox"></div>
         </div>
 
@@ -182,7 +195,7 @@
         <div class="field">
           <label>Sertifikalar &amp; Ders Muafiyeti</label>
           <div class="chips">
-            <span class="chip" id="chk6225" title="Kılavuz 3.9: Üniversitede zorunlu/seçmeli bilgisayar dersi aldıysan transkriptin 6225 yerine geçer!">💻 Bilgisayar Dersi / 6225</span>
+            <span class="chip" id="chk6225" title="Kılavuz 3.9: Okulda zorunlu/seçmeli bilgisayar dersi aldıysan transkriptin 6225 yerine geçer!">💻 Bilgisayar Dersi / 6225</span>
             <span class="chip" id="chk6205">🍳 Aşçılık (6205)</span>
             <span class="chip" id="chkKal">🔥 Kalorifer (6251/6297)</span>
           </div>
@@ -219,9 +232,9 @@
           </div>
         </div>
 
-        <div class="mob-profile-summary" style="margin-top:14px;justify-content:center;background:var(--ok-soft);border-color:var(--ok)" onclick="toggleMobileProfile()">
-          <b style="color:var(--ok);font-size:13.5px">✅ Kaydet &amp; Kadroları Göster</b>
-        </div>
+        <button type="button" class="btn ok mob-save-prof-btn" onclick="toggleMobileProfile()">
+          ✅ Bilgileri Kaydet &amp; Kadroları Gör
+        </button>
       </aside>
 
       <!-- SAĞ SONUÇLAR -->
@@ -230,8 +243,8 @@
 
         <!-- MOBİL HIZLI ARAMA + FİLTRE AÇ/KAPAT -->
         <div class="mob-filter-toggle no-print">
-          <input type="text" id="fltQueryMob" placeholder="🔍 Kurum, şehir veya kod ara..." style="flex:1">
-          <button class="btn sec" type="button" id="mobFilterBtn" onclick="toggleMobileFilters()" style="flex-shrink:0">🌪️ Filtrele</button>
+          <input type="text" id="fltQueryMob" placeholder="🔍 Kurum, şehir, ünvan veya kod ara..." style="flex:1">
+          <button class="btn sec" type="button" id="mobFilterBtn" onclick="toggleMobileFilters()" style="flex-shrink:0">🌪️ Filtre</button>
         </div>
 
         <div class="filter-bar" id="filterBarBox">
@@ -269,11 +282,11 @@
         </div>
 
         <div class="toolbar">
-          <span class="small" id="fltResultCount"></span>
+          <span class="small result-count-lbl" id="fltResultCount"></span>
           <div class="toolbar-actions-mob">
             <button class="btn ok sm full-mob" onclick="autoFillBasket()">✨ İlk 30 Uygun Kadroyu Strateji Sırasıyla Sepete Doldur</button>
-            <button class="btn sec sm" onclick="openCompareModal()">⚖️ Kıyaslama</button>
-            <button class="btn sec sm" onclick="switchTab('tab-basket')">📋 Sepetime Git</button>
+            <button class="btn sec sm" onclick="openCompareModal()">⚖️ Kıyasla</button>
+            <button class="btn sm" onclick="switchTab('tab-basket')">📋 Sepetime Git</button>
           </div>
         </div>
 
@@ -305,16 +318,16 @@
 
       <div class="toolbar no-print">
         <div>
-          <h2 style="margin:0;font-size:19px">📋 Tercih Sepetim &amp; Akıllı Sıralama Koçu</h2>
-          <div class="small">Üst sıraya en çok istediğin yerleri, alt sıraya yüksek ihtimalli garanti yerleri koymalısın.</div>
+          <h2 style="margin:0;font-size:18px;color:var(--osym-navy-tx)">📋 Tercih Sepetim &amp; Sıralama Koçu</h2>
+          <div class="small">Üst sıraya ideal hedeflerini, alt sıraya yüksek ihtimalli garanti kadroları yerleştirmelisin.</div>
         </div>
         <div class="toolbar-actions-mob">
-          <button class="btn wp full-mob" onclick="sendToWhatsApp('full')">💬 WhatsApp'a Mesaj At</button>
+          <button class="btn wp full-mob" onclick="sendToWhatsApp('full')">💬 WhatsApp Tercih Kartı Gönder</button>
           <button class="btn" onclick="sortBasket('strategy')">⭐ Strateji Sırası</button>
           <button class="btn sec" onclick="sortBasket('chance')">📈 İhtimal Sırası</button>
           <button class="btn sec" onclick="sortBasket('type')">🏛️ Kadrolu Önce</button>
           <button class="btn sec" onclick="downloadBasketCsv()">📥 Excel (CSV)</button>
-          <button class="btn sec" onclick="window.print()">🖨️ PDF / Yazdır</button>
+          <button class="btn sec" onclick="window.print()">🖨️ Yazdır / PDF</button>
           <button class="btn tg" onclick="shareOnTelegram()">📲 Telegram</button>
           <button class="btn danger full-mob" onclick="clearBasket()">🗑️ Sepeti Temizle</button>
         </div>
@@ -327,8 +340,8 @@
       <div class="wp-card no-print">
         <div class="toolbar" style="margin-bottom:4px">
           <div>
-            <b style="font-size:14.5px">💬 WhatsApp Tercih Kartı Oluştur &amp; Mesaj Olarak Gönder</b>
-            <div class="small">Adını soyadını ve KPSS puanını yaz; tercih listen ve ÖSYM kodların WhatsApp'ta her an açıp bakabileceğin düzenli mesaj olarak hazırlansın:</div>
+            <b style="font-size:14px">💬 WhatsApp Tercih Kartı Oluştur &amp; Mesaj Olarak At</b>
+            <div class="small">Adını soyadını ve KPSS puanını yaz; tercih listen ve ÖSYM kodların WhatsApp'ta her an bakabileceğin düzenli kart olarak gönderilsin:</div>
           </div>
         </div>
         <div class="wp-grid">
@@ -341,18 +354,18 @@
             <input type="number" id="wpScore" min="50" max="100" step="0.01" placeholder="Ör: 76.98">
           </div>
           <div>
-            <label class="small" style="font-weight:700;display:block;margin-bottom:4px">📱 WhatsApp No (İsteğe Bağlı — Kendine Atmak İçin)</label>
-            <input type="text" id="wpPhone" placeholder="Boş bırak (kişi seç) veya 0551... yaz">
+            <label class="small" style="font-weight:700;display:block;margin-bottom:4px">📱 WhatsApp No (İsteğe Bağlı)</label>
+            <input type="text" id="wpPhone" placeholder="Boş bırak veya 0551... yaz">
           </div>
         </div>
         <div class="toolbar-actions-mob" style="margin-bottom:10px">
           <button class="btn wp full-mob" onclick="sendToWhatsApp('full')">💬 Tam Kartı WhatsApp'a Gönder (Ad + Puan + Yerler + Kodlar)</button>
-          <button class="btn sec sm" onclick="sendToWhatsApp('codes')">💬 Sadece Kodları At</button>
-          <button class="btn sec sm" onclick="sendToWhatsApp('places')">💬 Sadece Yerleri At</button>
-          <button class="btn sec sm full-mob" onclick="copyText(document.getElementById('wpPreviewOut').value, 'WhatsApp mesaj metni kopyalandı!')">📋 WhatsApp Mesajını Kopyala</button>
+          <button class="btn sec sm" onclick="sendToWhatsApp('codes')">💬 Sadece Kodlar</button>
+          <button class="btn sec sm" onclick="sendToWhatsApp('places')">💬 Sadece Yerler</button>
+          <button class="btn sec sm full-mob" onclick="copyText(document.getElementById('wpPreviewOut').value, 'WhatsApp mesaj metni kopyalandı!')">📋 Mesaj Metnini Kopyala</button>
         </div>
         <details>
-          <summary class="small" style="cursor:pointer;font-weight:700;color:var(--tx)">👁️ WhatsApp'a Gidecek Mesaj Önizlemesini Gör / Kopyala</summary>
+          <summary class="small" style="cursor:pointer;font-weight:700;color:var(--tx)">👁️ WhatsApp Mesaj Önizlemesini Gör</summary>
           <textarea id="wpPreviewOut" rows="8" readonly style="margin-top:8px" placeholder="Sepete tercih eklediğinde WhatsApp mesaj önizlemesi burada oluşur..."></textarea>
         </details>
       </div>
@@ -360,7 +373,7 @@
       <div id="basketRiskBox"></div>
 
       <div class="table-wrap resp-cards-wrap" style="margin-bottom:14px">
-        <table class="resp-table">
+        <table class="resp-table basket-table">
           <thead>
             <tr>
               <th>Sıra</th>
@@ -382,7 +395,7 @@
           <div class="toolbar" style="margin-bottom:0">
             <div>
               <b>🎯 ÖSYM AİS Tek-Tık Sıralı Kod Kopyalama</b>
-              <div class="small">Sırayla tıkladıkça kopyalanan kod yeşil olur ve sıradaki tercih işaretlenir:</div>
+              <div class="small">Sırayla dokundukça kopyalanan kod yeşil olur ve sıradaki tercih işaretlenir:</div>
             </div>
             <button class="btn sec sm" onclick="resetStepCopy()">Sırayı Sıfırla</button>
           </div>
@@ -475,7 +488,7 @@
       <h3 style="margin:0 0 6px;font-size:16px">🔍 Tüm Kılavuzda Kadro veya 4 Haneli Nitelik Kodu Ara</h3>
       <div class="small" id="expHintText" style="margin-bottom:10px">Herhangi bir 4 haneli nitelik kodunu (ör: <code>3249</code>, <code>2001</code>, <code>6225</code>, <code>7348</code>) veya 9 haneli ÖSYM kodunu yazabilirsin.</div>
       <div class="row2" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
-        <input type="text" id="expQuery" placeholder="ÖSYM kodu, nitelik kodu (3249), kurum veya ünvan..." oninput="renderExploreSearch()">
+        <input type="text" id="expQuery" placeholder="ÖSYM kodu, nitelik kodu (3249 / 2001), kurum veya ünvan..." oninput="renderExploreSearch()">
         <select id="expCity" onchange="renderExploreSearch()"></select>
       </div>
       <div id="nitDictBox"></div>
@@ -561,15 +574,42 @@
 
 </main>
 
-<!-- ALT YÜZEN HIZLI ERİŞİM ÇUBUĞU (MOBİL & MASAÜSTÜ) -->
+<!-- MASAÜSTÜ YÜZEN SEPET & KIYASLAMA ÇUBUĞU -->
 <div class="floating-bar no-print" id="floatingBar">
-  <span style="font-size:12.5px;font-weight:800">📋 Sepet: <span id="fbBasketCount" style="color:var(--ok)">0/30</span></span>
+  <span class="fb-text">📋 Sepet: <span id="fbBasketCount" style="color:var(--ok)">0/30</span></span>
   <div style="display:flex;gap:6px;align-items:center">
-    <button class="btn sm" onclick="switchTab('tab-basket')">Sepeti Aç</button>
-    <button class="btn wp sm" onclick="sendToWhatsApp('full')">💬 WP</button>
-    <button class="btn purp sm" id="fbCompareBtn" style="display:none" onclick="openCompareModal()">⚖️</button>
+    <button class="btn sm fb-basket-btn" onclick="switchTab('tab-basket')">Sepeti Aç</button>
+    <button class="btn wp sm fb-wp-btn" onclick="sendToWhatsApp('full')">💬 WP</button>
+    <button class="btn osym-red-btn sm" id="fbCompareBtn" style="display:none" onclick="openCompareModal()">⚖️ Kıyasla</button>
   </div>
 </div>
+
+<!-- MOBİL SABİT ALT UYGULAMA MENÜSÜ (ÖSYM / e-DEVLET TARZI NET ALT BAR) -->
+<nav class="mob-bottom-nav no-print" id="mobBottomNav">
+  <button type="button" class="mob-nav-item active" data-tab="tab-eligible" onclick="switchTab('tab-eligible')">
+    <span class="mnav-ico">🎯</span>
+    <span class="mnav-lbl">Kadrolar</span>
+    <span class="mnav-badge ok" id="mobCntEligible">0</span>
+  </button>
+  <button type="button" class="mob-nav-item" data-tab="tab-basket" onclick="switchTab('tab-basket')">
+    <span class="mnav-ico">📋</span>
+    <span class="mnav-lbl">Sepetim</span>
+    <span class="mnav-badge" id="mobCntBasket">0</span>
+  </button>
+  <button type="button" class="mob-nav-item" data-tab="tab-unlock" onclick="switchTab('tab-unlock')">
+    <span class="mnav-ico">🔑</span>
+    <span class="mnav-lbl">Belgeler</span>
+    <span class="mnav-badge warn" id="mobCntUnlock">0</span>
+  </button>
+  <button type="button" class="mob-nav-item" data-tab="tab-explore" onclick="switchTab('tab-explore')">
+    <span class="mnav-ico">📊</span>
+    <span class="mnav-lbl">Kılavuz</span>
+  </button>
+  <button type="button" class="mob-nav-item" data-tab="tab-rules" onclick="switchTab('tab-rules')">
+    <span class="mnav-ico">🛡️</span>
+    <span class="mnav-lbl">Kurallar</span>
+  </button>
+</nav>
 
 <!-- DETAY / KIYASLAMA / AİS MODAL -->
 <div class="modal-backdrop" id="modalBackdrop">

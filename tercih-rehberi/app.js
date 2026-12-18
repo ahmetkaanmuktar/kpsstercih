@@ -208,7 +208,7 @@
     yds_en: "none",
     is_4b: false,
     is_kit_recent: false,
-    theme: "dark"
+    ui_theme: "light"
   };
 
   function isOrta() {
@@ -261,6 +261,7 @@
         if (!Array.isArray(state.orta_basket)) state.orta_basket = [];
         if (!Array.isArray(state.orta_compare)) state.orta_compare = [];
         if (state.active_level !== "orta") state.active_level = "onlisans";
+        if (state.ui_theme !== "dark") state.ui_theme = "light";
       }
     } catch (e) {}
 
@@ -821,6 +822,7 @@
     if (!bar) return;
     const bsk = curBasket();
     const cmp = curCompare();
+    bar.classList.toggle("has-compare", cmp.length > 0);
     if (bsk.length === 0 && cmp.length === 0) {
       bar.classList.remove("show");
       return;
@@ -1271,10 +1273,11 @@
 
   window.switchTab = function (tabId) {
     document.querySelectorAll(".tab-section").forEach(s => s.classList.remove("active"));
-    document.querySelectorAll(".navtab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".navtab, .mob-nav-item").forEach(b => b.classList.remove("active"));
     document.getElementById(tabId).classList.add("active");
-    const btn = document.querySelector(`.navtab[data-tab="${tabId}"]`);
-    if (btn) btn.classList.add("active");
+    document.querySelectorAll(`.navtab[data-tab="${tabId}"], .mob-nav-item[data-tab="${tabId}"]`).forEach(btn => {
+      btn.classList.add("active");
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1306,7 +1309,7 @@
     const btn = document.getElementById("mobProfBtn");
     if (!aside) return;
     const open = aside.classList.toggle("mob-open");
-    if (btn) btn.textContent = open ? "✕ Kapat" : "✏️ Profil Düzenle";
+    if (btn) btn.textContent = open ? "✕ Kapat" : "✏️ Düzenle";
   };
 
   window.toggleMobileFilters = function () {
@@ -1314,7 +1317,7 @@
     const btn = document.getElementById("mobFilterBtn");
     if (!box) return;
     const open = box.classList.toggle("mob-open");
-    if (btn) btn.textContent = open ? "✕ Gizle" : "🌪️ Filtrele";
+    if (btn) btn.textContent = open ? "✕ Gizle" : "🌪️ Filtre";
   };
 
   function syncProfileControls() {
@@ -1453,6 +1456,16 @@
     document.getElementById("cntBasket").textContent = `${bsk.length}/30`;
     document.getElementById("cntUnlock").textContent = unlockable.length;
 
+    const mElig = document.getElementById("mobCntEligible");
+    if (mElig) mElig.textContent = eligible.length;
+    const mBsk = document.getElementById("mobCntBasket");
+    if (mBsk) mBsk.textContent = `${bsk.length}/30`;
+    const mUnl = document.getElementById("mobCntUnlock");
+    if (mUnl) {
+      mUnl.textContent = unlockable.length;
+      mUnl.style.display = unlockable.length > 0 ? "inline-flex" : "none";
+    }
+
     renderEligibleTab(eligible, unlockable);
     renderBasket();
     renderUnlockTab(unlockable);
@@ -1556,9 +1569,9 @@
             <div class="small">~${ev.chance.estBand}</div>
           </td>
           <td class="c-actions" style="white-space:nowrap">
-            <button class="btn ${inB ? 'danger' : 'ok'} sm" onclick="toggleBasket('${pos.id}')">${inB ? '✓ Sepette' : '+ Ekle'}</button>
-            <button class="btn ${inC ? 'purp' : 'sec'} sm" title="Yan yana kıyasla" onclick="toggleCompare('${pos.id}')">⚖️</button>
-            <button class="btn sec sm" onclick="openDetail('${pos.id}')">Detay</button>
+            <button class="btn ${inB ? 'danger' : 'ok'} sm" onclick="toggleBasket('${pos.id}')">${inB ? '✓ Sepette' : '+ Sepete Ekle'}</button>
+            <button class="btn sec sm" onclick="openDetail('${pos.id}')">Şartlar</button>
+            <button class="btn ${inC ? 'osym-red-btn' : 'sec'} sm" title="Yan yana kıyasla" onclick="toggleCompare('${pos.id}')">⚖️</button>
           </td>
         </tr>
       `;
@@ -1944,8 +1957,8 @@
           <td class="c-status">${empTag(pos)}<div>${dutyHtml}</div></td>
           <td class="c-chance small">Kodlar: ${pos.nits.join(", ")}</td>
           <td class="c-actions" style="white-space:nowrap">
+            <button class="btn sec sm" onclick="openDetail('${pos.id}')">🔎 Şartları İncele</button>
             <button class="btn sec sm" onclick="toggleCompare('${pos.id}')">⚖️</button>
-            <button class="btn sec sm" onclick="openDetail('${pos.id}')">İncele</button>
           </td>
         </tr>
       `;
@@ -2087,9 +2100,9 @@
     try {
       tg.ready();
       tg.expand();
-      if (tg.colorScheme === "light") {
-        state.theme = "light";
-        document.body.classList.add("light");
+      if (tg.colorScheme === "dark") {
+        state.ui_theme = "dark";
+        document.body.classList.add("dark");
       }
       tg.MainButton.onClick(() => {
         tg.sendData(JSON.stringify({
@@ -2122,11 +2135,19 @@
   document.addEventListener("DOMContentLoaded", () => {
     initOrtaAlanDalDropdowns();
     loadState();
-    if (state.theme === "light") document.body.classList.add("light");
+    const themeBtnEl = document.getElementById("themeBtn");
+    if (state.ui_theme === "dark") {
+      document.body.classList.add("dark");
+      if (themeBtnEl) themeBtnEl.textContent = "☀️";
+    } else {
+      document.body.classList.remove("dark");
+      if (themeBtnEl) themeBtnEl.textContent = "🌙";
+    }
 
-    document.getElementById("themeBtn").addEventListener("click", () => {
-      document.body.classList.toggle("light");
-      state.theme = document.body.classList.contains("light") ? "light" : "dark";
+    themeBtnEl.addEventListener("click", () => {
+      const isDark = document.body.classList.toggle("dark");
+      state.ui_theme = isDark ? "dark" : "light";
+      themeBtnEl.textContent = isDark ? "☀️" : "🌙";
       saveState();
     });
 
